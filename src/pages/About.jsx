@@ -4,6 +4,7 @@ import { memorySrc, useSite } from "../app/SiteDataContext";
 import { usePageMeta } from "../app/meta";
 import { Avatar, Breadcrumbs, Button, EmptyState, PageHero, SectionHead, TiltCard } from "../ui/primitives";
 import { useCountUp } from "../ui/motion";
+import Icon from "../components/Icons";
 
 function Counter({ value, label }) {
   const [ref, v] = useCountUp(value, 1100);
@@ -160,6 +161,14 @@ export default function About() {
             <SeatingMap />
           </div>
         </div>
+      </section>
+
+      <section className="ui-container ab-source">
+        <a className="ab-source-link" href="https://github.com/lokodayne/6a7" target="_blank" rel="noopener noreferrer" data-native>
+          <Icon name="github" size={22} />
+          <span>{L("Bấm vào để xem mã nguồn mở", "Click to view the open source code")}</span>
+          <Icon name="external" size={15} />
+        </a>
       </section>
     </div>
   );

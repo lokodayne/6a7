@@ -807,3 +807,9 @@ html[data-theme="dark"] .ad-serp-title { color: #8ab4f8; }
   .yb-card { box-shadow: none; border: 1px solid #ccc; }
   .pg-hero, .ui-crumbs { display: none; }
 }
+
+/* About: open-source link */
+.ab-source { display: flex; justify-content: center; padding: 8px 0 clamp(32px, 6vw, 64px); }
+.ab-source-link { display: inline-flex; align-items: center; gap: 10px; padding: 12px 20px; border-radius: 999px; background: var(--surface); color: var(--ink); text-decoration: none; font-weight: 650; box-shadow: var(--sh-1), inset 0 0 0 1px var(--line); transition: transform 400ms var(--spring), box-shadow 300ms; }
+.ab-source-link:hover { transform: translateY(-2px); box-shadow: var(--sh-2), inset 0 0 0 1px var(--line-2); }
+.ab-source-link svg:last-child { color: var(--ink-3); }

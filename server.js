@@ -38,6 +38,8 @@ const STREAMABLE_MEDIA = new Set([".mp4", ".webm"]);
 
 /* ---------- Automatic local database backup (keeps the 7 most recent daily copies) ---------- */
 function backupDatabase() {
+  /* With MongoDB, use Atlas backups or Admin → Backup (JSON) instead of copying the SQLite file */
+  if (process.env.MONGODB_URI) return;
   try {
     const src = path.join(DATA_DIR, "6a7.sqlite");
     if (!fs.existsSync(src)) return;
@@ -55,9 +57,9 @@ function backupDatabase() {
 function escAttr(s) {
   return String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 }
-function injectSeo(html) {
+async function injectSeo(html) {
   try {
-    const s = dbLib.getRepo().docGet("settings", "site") || {};
+    const s = (await (await dbLib.getRepo()).docGet("settings", "site")) || {};
     let out = html;
     if (s.seoTitle) {
       out = out.replace(/<title>[^<]*<\/title>/, `<title>${escAttr(s.seoTitle)}</title>`)
@@ -126,7 +128,7 @@ function serveStaticFile(req, res, filePath) {
     });
     return;
   }
-  fs.readFile(filePath, (err, data) => {
+  fs.readFile(filePath, async (err, data) => {
     if (err) {
       res.statusCode = 404;
       res.end("Not Found");
@@ -139,7 +141,7 @@ function serveStaticFile(req, res, filePath) {
     } else {
       res.setHeader("Cache-Control", "public, max-age=3600");
     }
-    const body = ext === ".html" && filePath.endsWith(`dist${path.sep}index.html`) ? Buffer.from(injectSeo(data.toString("utf8"))) : data;
+    const body = ext === ".html" && filePath.endsWith(`dist${path.sep}index.html`) ? Buffer.from(await injectSeo(data.toString("utf8"))) : data;
     send(req, res, 200, contentType, body, ext);
   });
 }

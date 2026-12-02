@@ -7,10 +7,12 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "start": "node server.js"
+    "start": "node server.js",
+    "migrate:mongo": "node scripts/migrate-sqlite-to-mongo.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.15.0",
+    "mongodb": "^7.9.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "three": "^0.160.0"

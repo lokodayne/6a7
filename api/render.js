@@ -110,8 +110,8 @@ async function handler(req, res) {
       return;
     }
 
-    const repo = dbLib.getRepo();
-    const row = repo.getSubmission(slug);
+    const repo = (await dbLib.getRepo());
+    const row = (await repo.getSubmission(slug));
 
     if (!row) {
       res.statusCode = 404;

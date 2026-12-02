@@ -245,24 +245,59 @@ export default function App() {
     installScrollEngine();
   }, []);
 
+  /* Only call a state setter when the data really changed: polling no longer
+     re-renders the whole chat (that re-render caused typing lag and scroll jumps). */
+  const lastJson = useRef({});
+  const setIfChanged = useCallback((key, value, setter) => {
+    const json = JSON.stringify(value);
+    if (lastJson.current[key] === json) return;
+    lastJson.current[key] = json;
+    setter(value);
+  }, []);
+
   const fetchBootstrap = useCallback(async (channelId) => {
     try {
       const data = await apiRequest(`/api/bootstrap?channel=${encodeURIComponent(channelId)}`);
-      setUser(data.user || null);
-      if (Array.isArray(data.channels)) setChannels(data.channels);
-      setMessages(Array.isArray(data.messages) ? data.messages : []);
-      setMembers(Array.isArray(data.members) ? data.members : []);
-      setSubmissions(Array.isArray(data.submissions) ? data.submissions : []);
-      setFriendsData(data.friends || { friends: [], incoming: [], outgoing: [] });
-      setGroups(Array.isArray(data.groups) ? data.groups : []);
-      setProjects(Array.isArray(data.projects) ? data.projects : []);
-      setClassroomItems(Array.isArray(data.classroom) ? data.classroom : []);
-      setCallCounts(data.callCounts || {});
+      setIfChanged("user", data.user || null, setUser);
+      if (Array.isArray(data.channels)) setIfChanged("channels", data.channels, setChannels);
+      setIfChanged("messages", Array.isArray(data.messages) ? data.messages : [], setMessages);
+      setIfChanged("members", Array.isArray(data.members) ? data.members : [], setMembers);
+      setIfChanged("submissions", Array.isArray(data.submissions) ? data.submissions : [], setSubmissions);
+      setIfChanged("friends", data.friends || { friends: [], incoming: [], outgoing: [] }, setFriendsData);
+      setIfChanged("groups", Array.isArray(data.groups) ? data.groups : [], setGroups);
+      setIfChanged("projects", Array.isArray(data.projects) ? data.projects : [], setProjects);
+      setIfChanged("classroom", Array.isArray(data.classroom) ? data.classroom : [], setClassroomItems);
+      setIfChanged("callCounts", data.callCounts || {}, setCallCounts);
     } catch {
     } finally {
       setAuthReady(true);
     }
-  }, []);
+  }, [setIfChanged]);
+
+  /* Small, frequent sync used by /chat (messages, members, friends, groups, call counts) */
+  const syncInFlight = useRef(false);
+  const syncChat = useCallback(async (channelId) => {
+    if (syncInFlight.current) return;
+    syncInFlight.current = true;
+    try {
+      const data = await apiRequest(`/api/chat/sync?channel=${encodeURIComponent(channelId)}`);
+      if (data.activeChannel !== channelId) return;
+      setIfChanged("messages", data.messages || [], setMessages);
+      setIfChanged("members", data.members || [], setMembers);
+      setIfChanged("friends", data.friends || { friends: [], incoming: [], outgoing: [] }, setFriendsData);
+      setIfChanged("groups", data.groups || [], setGroups);
+      setIfChanged("callCounts", data.callCounts || {}, setCallCounts);
+    } catch {
+    } finally {
+      syncInFlight.current = false;
+    }
+  }, [setIfChanged]);
+
+  const channelRef = useRef(activeChannel);
+  channelRef.current = activeChannel;
+  /* Stable identity: never changes between renders (an unstable callback was ending calls) */
+  const refreshChat = useCallback(() => syncChat(channelRef.current), [syncChat]);
+  const refreshAll = useCallback(() => fetchBootstrap(channelRef.current), [fetchBootstrap]);
 
   useEffect(() => {
     fetchBootstrap(activeChannel);
@@ -271,11 +306,20 @@ export default function App() {
   /* Lightweight polling when in /chat or /dashboard */
   useEffect(() => {
     if ((route.section !== "chat" && route.section !== "dashboard") || !user) return undefined;
-    const id = window.setInterval(() => {
-      if (!document.hidden) fetchBootstrap(activeChannel);
-    }, route.section === "chat" ? 3200 : 6000);
-    return () => window.clearInterval(id);
-  }, [route.section, user, activeChannel, fetchBootstrap]);
+    const isChat = route.section === "chat";
+    const tick = () => {
+      if (document.hidden) return;
+      if (isChat) syncChat(activeChannel);
+      else fetchBootstrap(activeChannel);
+    };
+    const id = window.setInterval(tick, isChat ? 2000 : 6000);
+    const onVisible = () => !document.hidden && tick();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [route.section, user, activeChannel, fetchBootstrap, syncChat]);
 
   /* /dashboard requires an account */
   useEffect(() => {
@@ -326,7 +370,7 @@ export default function App() {
   }, [showToast, L]);
 
   const legacy = { members, projects, classroomItems, refresh: () => fetchBootstrap(activeChannel) };
-  const openAuth = (mode) => setAuthModal({ open: true, mode: mode || "login" });
+  const openAuth = useCallback((mode) => setAuthModal({ open: true, mode: mode || "login" }), []);
 
   let body;
   if (route.section === "chat") {
@@ -342,8 +386,8 @@ export default function App() {
           friendsData={friendsData}
           groups={groups}
           callCounts={callCounts}
-          onRefresh={() => fetchBootstrap(activeChannel)}
-          onNavigate={(p) => navigate(p)}
+          onRefresh={refreshChat}
+          onNavigate={navigate}
           onOpenAuth={openAuth}
           onOpenProfile={setProfileTarget}
         />

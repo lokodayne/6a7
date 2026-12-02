@@ -51,6 +51,15 @@ function resolveApiPathname(parsedUrl) {
   return parsedUrl.pathname.replace(/\/+$/, "") || "/";
 }
 
+/* Replace inline base64 attachments with a URL so chat polls stay small */
+function lightMessages(list) {
+  return (list || []).map((m) => {
+    if (!m.attachment || !m.attachment.dataUrl) return m;
+    const { dataUrl, ...att } = m.attachment;
+    return { ...m, attachment: { ...att, url: `/api/messages/att/${encodeURIComponent(m.id)}` } };
+  });
+}
+
 function issueUserToken(userRow, secret) {
   const formatted = dbLib.formatUserRow(userRow);
   return dbLib.signToken(
@@ -67,12 +76,12 @@ function issueUserToken(userRow, secret) {
   );
 }
 
-function getAuthUser(req, repo, secret) {
+async function getAuthUser(req, repo, secret) {
   const auth = req.headers.authorization || "";
   if (!auth.startsWith("Bearer ")) return null;
   const payload = dbLib.verifyToken(auth.slice(7).trim(), secret);
   if (!payload || !payload.id) return null;
-  return repo.getUserById(payload.id) || repo.ensureUserFromTokenPayload(payload);
+  return (await repo.getUserById(payload.id)) || (await repo.ensureUserFromTokenPayload(payload));
 }
 
 async function handler(req, res) {
@@ -81,10 +90,10 @@ async function handler(req, res) {
     const pathname = resolveApiPathname(parsedUrl);
     const method = (req.method || "GET").toUpperCase();
 
-    const repo = dbLib.getRepo();
-    const secret = repo.getAuthSecret();
-    repo.pruneStaleCalls();
-    const currentUser = getAuthUser(req, repo, secret);
+    const repo = (await dbLib.getRepo());
+    const secret = (await repo.getAuthSecret());
+    (await repo.pruneStaleCalls());
+    const currentUser = await getAuthUser(req, repo, secret);
 
     /* ---------- v2 Memory Platform API ---------- */
     if (pathname === "/api/v2" || pathname.startsWith("/api/v2/")) {
@@ -112,14 +121,14 @@ async function handler(req, res) {
       if (password.length < 4 || password.length > 128) {
         return sendJson(res, 400, { error: "Mật khẩu phải từ 4 đến 128 ký tự." });
       }
-      if (repo.getUserByUsername(rawUser)) {
+      if ((await repo.getUserByUsername(rawUser))) {
         return sendJson(res, 409, { error: "Username này đã tồn tại. Hãy chọn tên khác hoặc đăng nhập." });
       }
 
       const { salt, hash } = dbLib.hashPassword(password);
       const id = String(Math.floor(100000000000 + Math.random() * 899999999999));
       const badges = role === "teacher" ? ["Giáo viên", "6A7"] : ["6A7"];
-      const userRow = repo.createUser({
+      const userRow = (await repo.createUser({
         id,
         username: rawUser,
         displayName,
@@ -129,7 +138,7 @@ async function handler(req, res) {
         salt,
         passwordHash: hash,
         createdAt: new Date().toISOString()
-      });
+      }));
 
       const token = issueUserToken(userRow, secret);
       return sendJson(res, 201, { token, user: dbLib.formatUserRow(userRow) });
@@ -140,19 +149,19 @@ async function handler(req, res) {
       const body = await readJsonBody(req);
       const rawUser = String(body.username || "").trim();
       const password = String(body.password || "");
-      const userRow = repo.getUserByUsername(rawUser);
+      const userRow = (await repo.getUserByUsername(rawUser));
 
       if (!userRow || !dbLib.verifyPassword(password, userRow.salt, userRow.password_hash)) {
         return sendJson(res, 401, { error: "Sai username hoặc mật khẩu." });
       }
       if (userRow.presence === "invisible") {
-        repo.updateUserProfile(userRow.id, {
+        (await repo.updateUserProfile(userRow.id, {
           displayName: userRow.display_name,
           pronouns: userRow.pronouns || "",
           customStatus: userRow.custom_status || "",
           bio: userRow.bio || "",
           presence: "online"
-        });
+        }));
         userRow.presence = "online";
       }
 
@@ -169,35 +178,73 @@ async function handler(req, res) {
     if (pathname === "/api/profile" && method === "PATCH") {
       if (!currentUser) return sendJson(res, 401, { error: "Vui lòng đăng nhập để sửa hồ sơ." });
       const body = await readJsonBody(req);
-      const updated = repo.updateUserProfile(currentUser.id, {
+      const updated = (await repo.updateUserProfile(currentUser.id, {
         displayName: typeof body.displayName === "string" && body.displayName.trim() ? body.displayName.trim().slice(0, 32) : currentUser.display_name,
         pronouns: typeof body.pronouns === "string" ? body.pronouns.trim().slice(0, 24) : currentUser.pronouns,
         customStatus: typeof body.customStatus === "string" ? body.customStatus.trim().slice(0, 60) : currentUser.custom_status,
         bio: typeof body.bio === "string" ? body.bio.trim().slice(0, 160) : currentUser.bio,
         presence: ["online", "idle", "dnd", "invisible"].includes(body.presence) ? body.presence : currentUser.presence,
         role: body.role === "teacher" || body.role === "student" ? body.role : undefined
-      });
+      }));
       return sendJson(res, 200, { user: dbLib.formatUserRow(updated) });
     }
 
     /* ---------- BOOTSTRAP ---------- */
     if (pathname === "/api/bootstrap" && method === "GET") {
       const reqCh = parsedUrl.searchParams.get("channel") || "sanh-chung";
-      const activeChannel = repo.canAccessChannel(currentUser ? currentUser.id : null, reqCh) ? reqCh : "sanh-chung";
+      const activeChannel = (await repo.canAccessChannel(currentUser ? currentUser.id : null, reqCh)) ? reqCh : "sanh-chung";
       return sendJson(res, 200, {
         dbEngine: repo.engine,
         user: dbLib.formatUserRow(currentUser),
         channels: dbLib.CHANNELS,
         activeChannel,
-        messages: repo.listMessages(activeChannel, 100),
-        members: repo.listUsers(),
-        submissions: repo.listSubmissions(false),
-        friends: currentUser ? repo.getFriendshipsForUser(currentUser.id) : { friends: [], incoming: [], outgoing: [] },
-        groups: currentUser ? repo.listGroupsForUser(currentUser.id) : [],
-        projects: repo.listProjects(60),
-        classroom: repo.listClassroomItems(),
-        callCounts: repo.getCallCounts()
+        messages: lightMessages(await repo.listMessages(activeChannel, 100)),
+        members: (await repo.listUsers()),
+        submissions: (await repo.listSubmissions(false)),
+        friends: currentUser ? (await repo.getFriendshipsForUser(currentUser.id)) : { friends: [], incoming: [], outgoing: [] },
+        groups: currentUser ? (await repo.listGroupsForUser(currentUser.id)) : [],
+        projects: (await repo.listProjects(60)),
+        classroom: (await repo.listClassroomItems()),
+        callCounts: (await repo.getCallCounts())
       });
+    }
+
+    /* ---------- CHAT SYNC: small payload polled by the chat page ---------- */
+    if (pathname === "/api/chat/sync" && method === "GET") {
+      const reqCh = parsedUrl.searchParams.get("channel") || "sanh-chung";
+      const uid = currentUser ? currentUser.id : null;
+      const activeChannel = (await repo.canAccessChannel(uid, reqCh)) ? reqCh : "sanh-chung";
+      const [messages, members, friends, groups, callCounts] = await Promise.all([
+        repo.listMessages(activeChannel, 100),
+        repo.listUsers(),
+        uid ? repo.getFriendshipsForUser(uid) : { friends: [], incoming: [], outgoing: [] },
+        uid ? repo.listGroupsForUser(uid) : [],
+        repo.getCallCounts()
+      ]);
+      return sendJson(res, 200, { activeChannel, messages: lightMessages(messages), members, friends, groups, callCounts });
+    }
+
+    /* ---------- CHAT ATTACHMENTS served as binary (cacheable) ---------- */
+    if (pathname.startsWith("/api/messages/att/") && method === "GET") {
+      const id = decodeURIComponent(pathname.slice("/api/messages/att/".length));
+      const att = await repo.getMessageAttachment(id);
+      if (!att || !(await repo.canAccessChannel(currentUser ? currentUser.id : null, att.channel))) {
+        return sendJson(res, 404, { error: "Không tìm thấy tệp." });
+      }
+      const m = String(att.dataUrl).match(/^data:([^;,]*)(;base64)?,(.*)$/s);
+      if (!m) return sendJson(res, 404, { error: "Tệp hỏng." });
+      const buf = m[2] ? Buffer.from(m[3], "base64") : Buffer.from(decodeURIComponent(m[3]), "utf8");
+      res.statusCode = 200;
+      /* Only plain media renders inline; anything else (html, svg, js...) is forced to download */
+      const safeInline = /^(image\/(png|jpe?g|gif|webp)|audio\/[\w.+-]+|video\/(mp4|webm))$/i.test(att.mime);
+      res.setHeader("Content-Type", safeInline ? att.mime : "application/octet-stream");
+      res.setHeader("Content-Length", buf.length);
+      res.setHeader("Cache-Control", "private, max-age=31536000, immutable");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+      res.setHeader("Content-Disposition", `${safeInline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(att.name)}`);
+      res.end(buf);
+      return;
     }
 
     /* ---------- FRIENDS (Add by Username, Accept/Decline, Remove) ---------- */
@@ -206,25 +253,25 @@ async function handler(req, res) {
       const body = await readJsonBody(req);
       const targetUsername = String(body.username || "").trim().replace(/^@/, "");
       if (!targetUsername) return sendJson(res, 400, { error: "Vui lòng nhập username cần kết bạn." });
-      const result = repo.sendFriendRequest(currentUser.id, targetUsername);
+      const result = (await repo.sendFriendRequest(currentUser.id, targetUsername));
       if (!result.ok) return sendJson(res, 400, { error: result.error });
-      return sendJson(res, 200, { ...result, friends: repo.getFriendshipsForUser(currentUser.id) });
+      return sendJson(res, 200, { ...result, friends: (await repo.getFriendshipsForUser(currentUser.id)) });
     }
 
     if (pathname === "/api/friends/respond" && method === "POST") {
       if (!currentUser) return sendJson(res, 401, { error: "Vui lòng đăng nhập." });
       const body = await readJsonBody(req);
-      const result = repo.respondFriendRequest(currentUser.id, String(body.requestId || ""), body.action === "accept");
+      const result = (await repo.respondFriendRequest(currentUser.id, String(body.requestId || ""), body.action === "accept"));
       if (!result.ok) return sendJson(res, 400, { error: result.error });
-      return sendJson(res, 200, { ...result, friends: repo.getFriendshipsForUser(currentUser.id) });
+      return sendJson(res, 200, { ...result, friends: (await repo.getFriendshipsForUser(currentUser.id)) });
     }
 
     if (pathname === "/api/friends" && method === "DELETE") {
       if (!currentUser) return sendJson(res, 401, { error: "Vui lòng đăng nhập." });
       const friendId = String(parsedUrl.searchParams.get("friendId") || "").trim();
       if (!friendId) return sendJson(res, 400, { error: "Thiếu friendId." });
-      repo.removeFriend(currentUser.id, friendId);
-      return sendJson(res, 200, { ok: true, friends: repo.getFriendshipsForUser(currentUser.id) });
+      (await repo.removeFriend(currentUser.id, friendId));
+      return sendJson(res, 200, { ok: true, friends: (await repo.getFriendshipsForUser(currentUser.id)) });
     }
 
     /* ---------- PRIVATE GROUPS ---------- */
@@ -236,24 +283,24 @@ async function handler(req, res) {
       const rawMembers = Array.isArray(body.memberUsernames)
         ? body.memberUsernames
         : String(body.memberUsernames || "").split(",").map((s) => s.trim()).filter(Boolean);
-      const group = repo.createGroup({ name, ownerId: currentUser.id, memberUsernames: rawMembers });
-      return sendJson(res, 201, { group, groups: repo.listGroupsForUser(currentUser.id) });
+      const group = (await repo.createGroup({ name, ownerId: currentUser.id, memberUsernames: rawMembers }));
+      return sendJson(res, 201, { group, groups: (await repo.listGroupsForUser(currentUser.id)) });
     }
 
     if (pathname === "/api/groups/members" && method === "POST") {
       if (!currentUser) return sendJson(res, 401, { error: "Vui lòng đăng nhập." });
       const body = await readJsonBody(req);
-      const result = repo.addGroupMember(String(body.groupId || ""), currentUser.id, String(body.username || ""));
+      const result = (await repo.addGroupMember(String(body.groupId || ""), currentUser.id, String(body.username || "")));
       if (!result.ok) return sendJson(res, 400, { error: result.error });
-      return sendJson(res, 200, { ...result, groups: repo.listGroupsForUser(currentUser.id) });
+      return sendJson(res, 200, { ...result, groups: (await repo.listGroupsForUser(currentUser.id)) });
     }
 
     if (pathname === "/api/groups" && method === "DELETE") {
       if (!currentUser) return sendJson(res, 401, { error: "Vui lòng đăng nhập." });
       const groupId = String(parsedUrl.searchParams.get("groupId") || "").trim();
       if (!groupId) return sendJson(res, 400, { error: "Thiếu groupId." });
-      repo.leaveGroup(groupId, currentUser.id);
-      return sendJson(res, 200, { ok: true, groups: repo.listGroupsForUser(currentUser.id) });
+      (await repo.leaveGroup(groupId, currentUser.id));
+      return sendJson(res, 200, { ok: true, groups: (await repo.listGroupsForUser(currentUser.id)) });
     }
 
     /* ---------- MESSAGES (Class Channels, Private DMs, Private Groups) ---------- */
@@ -261,7 +308,7 @@ async function handler(req, res) {
       if (!currentUser) return sendJson(res, 401, { error: "Vui lòng đăng nhập để gửi tin nhắn." });
       const body = await readJsonBody(req);
       const channel = String(body.channel || "sanh-chung").trim();
-      if (!repo.canAccessChannel(currentUser.id, channel)) {
+      if (!(await repo.canAccessChannel(currentUser.id, channel))) {
         return sendJson(res, 403, { error: "Bạn không có quyền nhắn tin trong kênh hoặc nhóm này." });
       }
       const text = String(body.text || "").trim().slice(0, 1500);
@@ -286,7 +333,7 @@ async function handler(req, res) {
 
       const id = `msg-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`;
       const now = new Date().toISOString();
-      repo.createMessage({ id, channel, authorId: currentUser.id, text, attachment: att, createdAt: now });
+      (await repo.createMessage({ id, channel, authorId: currentUser.id, text, attachment: att, createdAt: now }));
 
       return sendJson(res, 201, {
         message: {
@@ -311,7 +358,7 @@ async function handler(req, res) {
       const body = await readJsonBody(req);
       const emoji = String(body.emoji || "").trim().slice(0, 8);
       if (!body.messageId || !emoji) return sendJson(res, 400, { error: "Thiếu dữ liệu cảm xúc." });
-      const reactions = repo.toggleMessageReaction(String(body.messageId), currentUser.id, emoji);
+      const reactions = (await repo.toggleMessageReaction(String(body.messageId), currentUser.id, emoji));
       if (!reactions) return sendJson(res, 404, { error: "Không tìm thấy tin nhắn." });
       return sendJson(res, 200, { reactions });
     }
@@ -319,7 +366,7 @@ async function handler(req, res) {
     if (pathname === "/api/messages/pin" && method === "POST") {
       if (!currentUser) return sendJson(res, 401, { error: "Vui lòng đăng nhập." });
       const body = await readJsonBody(req);
-      const pinned = repo.toggleMessagePin(String(body.messageId || ""));
+      const pinned = (await repo.toggleMessagePin(String(body.messageId || "")));
       if (pinned === null) return sendJson(res, 404, { error: "Không tìm thấy tin nhắn." });
       return sendJson(res, 200, { pinned });
     }
@@ -329,10 +376,10 @@ async function handler(req, res) {
       if (!currentUser) return sendJson(res, 401, { error: "Vui lòng đăng nhập để tham gia cuộc gọi." });
       const body = await readJsonBody(req);
       const roomId = String(body.channel || "phong-thoai").trim();
-      if (!repo.canAccessCallRoom(currentUser.id, roomId)) return sendJson(res, 403, { error: "Không có quyền vào phòng gọi này." });
+      if (!(await repo.canAccessCallRoom(currentUser.id, roomId))) return sendJson(res, 403, { error: "Không có quyền vào phòng gọi này." });
       const peerId = String(body.peerId || "").trim().slice(0, 64);
       if (!peerId) return sendJson(res, 400, { error: "Thiếu peerId." });
-      const participants = repo.joinCall({ roomId, peerId, userId: currentUser.id, muted: body.muted, video: body.video });
+      const participants = (await repo.joinCall({ roomId, peerId, userId: currentUser.id, muted: body.muted, video: body.video }));
       return sendJson(res, 200, { roomId, participants });
     }
 
@@ -340,20 +387,23 @@ async function handler(req, res) {
       if (!currentUser) return sendJson(res, 401, { error: "Chưa đăng nhập." });
       const body = await readJsonBody(req);
       const roomId = String(body.channel || "phong-thoai").trim();
-      if (!repo.canAccessCallRoom(currentUser.id, roomId)) return sendJson(res, 403, { error: "Không có quyền." });
+      if (!(await repo.canAccessCallRoom(currentUser.id, roomId))) return sendJson(res, 403, { error: "Không có quyền." });
       if (!body.fromPeerId || !body.toPeerId || !body.type) return sendJson(res, 400, { error: "Dữ liệu signaling không hợp lệ." });
-      repo.addSignal({ roomId, fromPeerId: String(body.fromPeerId), toPeerId: String(body.toPeerId), type: String(body.type), data: body.data || null });
+      (await repo.addSignal({ roomId, fromPeerId: String(body.fromPeerId), toPeerId: String(body.toPeerId), type: String(body.type), data: body.data || null }));
       return sendJson(res, 200, { ok: true });
     }
 
     if (pathname === "/api/call/poll" && method === "GET") {
       if (!currentUser) return sendJson(res, 401, { error: "Chưa đăng nhập." });
       const roomId = String(parsedUrl.searchParams.get("channel") || "phong-thoai").trim();
-      if (!repo.canAccessCallRoom(currentUser.id, roomId)) return sendJson(res, 403, { error: "Không có quyền." });
-      const peerId = String(parsedUrl.searchParams.get("peerId") || "");
+      if (!(await repo.canAccessCallRoom(currentUser.id, roomId))) return sendJson(res, 403, { error: "Không có quyền." });
+      const peerId = String(parsedUrl.searchParams.get("peerId") || "").trim().slice(0, 64);
+      if (!peerId) return sendJson(res, 400, { error: "Thiếu peerId." });
       const muted = parsedUrl.searchParams.get("muted") === "1";
       const video = parsedUrl.searchParams.get("video") === "1";
-      const result = repo.pollCall(roomId, peerId, muted, video);
+      /* Re-register if this peer was pruned (e.g. a throttled background tab) so it never "drops out" */
+      await repo.joinCall({ roomId, peerId, userId: currentUser.id, muted, video });
+      const result = (await repo.pollCall(roomId, peerId, muted, video));
       return sendJson(res, 200, { roomId, participants: result.participants, signals: result.signals });
     }
 
@@ -361,24 +411,24 @@ async function handler(req, res) {
       const body = await readJsonBody(req);
       const roomId = String(body.channel || "phong-thoai").trim();
       const peerId = String(body.peerId || "");
-      if (peerId) repo.leaveCall(roomId, peerId);
+      if (peerId) (await repo.leaveCall(roomId, peerId));
       return sendJson(res, 200, { ok: true });
     }
 
     /* ---------- HTML SUBMISSIONS ---------- */
     if (pathname === "/api/submissions/check" && method === "GET") {
       const rawSlug = parsedUrl.searchParams.get("slug") || "";
-      return sendJson(res, 200, dbLib.validateSlug(repo, rawSlug, currentUser));
+      return sendJson(res, 200, (await dbLib.validateSlug(repo, rawSlug, currentUser)));
     }
 
     if (pathname === "/api/submissions" && method === "GET") {
-      return sendJson(res, 200, { submissions: repo.listSubmissions(false) });
+      return sendJson(res, 200, { submissions: (await repo.listSubmissions(false)) });
     }
 
     if (pathname === "/api/submissions" && method === "POST") {
       if (!currentUser) return sendJson(res, 401, { error: "Vui lòng đăng nhập để đăng bài làm HTML." });
       const body = await readJsonBody(req);
-      const check = dbLib.validateSlug(repo, body.slug, currentUser);
+      const check = (await dbLib.validateSlug(repo, body.slug, currentUser));
       if (!check.ok) return sendJson(res, 400, { error: check.reason, code: check.code });
 
       const title = String(body.title || "").trim().slice(0, 100);
@@ -393,18 +443,18 @@ async function handler(req, res) {
       }
 
       const now = new Date().toISOString();
-      repo.upsertSubmission(
+      (await repo.upsertSubmission(
         { slug: check.normalized, title, fileName, authorId: currentUser.id, htmlContent, createdAt: now, updatedAt: now },
         check.isUpdate
-      );
-      repo.createMessage({
+      ));
+      (await repo.createMessage({
         id: `msg-sub-${Date.now()}-${crypto.randomBytes(2).toString("hex")}`,
         channel: "hoc-tap",
         authorId: currentUser.id,
         text: `Đã đăng bài làm "${title}" tại /${check.normalized}`,
         attachment: null,
         createdAt: now
-      });
+      }));
 
       return sendJson(res, check.isUpdate ? 200 : 201, {
         submission: {
@@ -423,11 +473,11 @@ async function handler(req, res) {
     if (pathname === "/api/projects" && method === "GET") {
       const id = String(parsedUrl.searchParams.get("id") || "").trim();
       if (id) {
-        const proj = repo.getProjectById(id);
+        const proj = (await repo.getProjectById(id));
         if (!proj) return sendJson(res, 404, { error: "Không tìm thấy dự án." });
         return sendJson(res, 200, { project: proj });
       }
-      return sendJson(res, 200, { projects: repo.listProjects(60) });
+      return sendJson(res, 200, { projects: (await repo.listProjects(60)) });
     }
 
     if (pathname === "/api/projects" && method === "POST") {
@@ -447,17 +497,17 @@ async function handler(req, res) {
       let finalSlug = "";
       const now = new Date().toISOString();
       if ((category === "web" || category === "game") && body.slug && String(body.slug).trim()) {
-        const check = dbLib.validateSlug(repo, body.slug, currentUser);
+        const check = (await dbLib.validateSlug(repo, body.slug, currentUser));
         if (!check.ok) return sendJson(res, 400, { error: check.reason, code: check.code });
         finalSlug = check.normalized;
-        repo.upsertSubmission(
+        (await repo.upsertSubmission(
           { slug: finalSlug, title, fileName: `${finalSlug}.html`, authorId: currentUser.id, htmlContent: payloadData, createdAt: now, updatedAt: now },
           check.isUpdate
-        );
+        ));
       }
 
       const id = `prj-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`;
-      const project = repo.createProject({
+      const project = (await repo.createProject({
         id,
         slug: finalSlug,
         title,
@@ -468,7 +518,7 @@ async function handler(req, res) {
         thumbnailData,
         payloadData,
         createdAt: now
-      });
+      }));
 
       return sendJson(res, 201, { project });
     }
@@ -476,7 +526,7 @@ async function handler(req, res) {
     if (pathname === "/api/projects/like" && method === "POST") {
       if (!currentUser) return sendJson(res, 401, { error: "Vui lòng đăng nhập để thả tim." });
       const body = await readJsonBody(req);
-      const likes = repo.toggleProjectLike(String(body.projectId || ""), currentUser.id);
+      const likes = (await repo.toggleProjectLike(String(body.projectId || ""), currentUser.id));
       if (!likes) return sendJson(res, 404, { error: "Không tìm thấy dự án." });
       return sendJson(res, 200, { likes });
     }
@@ -486,14 +536,14 @@ async function handler(req, res) {
       const body = await readJsonBody(req);
       const text = String(body.text || "").trim().slice(0, 300);
       if (!text) return sendJson(res, 400, { error: "Nội dung bình luận trống." });
-      const comments = repo.addProjectComment(String(body.projectId || ""), {
+      const comments = (await repo.addProjectComment(String(body.projectId || ""), {
         id: `c-${Date.now()}-${crypto.randomBytes(2).toString("hex")}`,
         authorId: currentUser.id,
         username: currentUser.username,
         displayName: currentUser.display_name,
         text,
         createdAt: new Date().toISOString()
-      });
+      }));
       if (!comments) return sendJson(res, 404, { error: "Không tìm thấy dự án." });
       return sendJson(res, 201, { comments });
     }
@@ -501,17 +551,17 @@ async function handler(req, res) {
     if (pathname === "/api/projects" && method === "DELETE") {
       if (!currentUser) return sendJson(res, 401, { error: "Vui lòng đăng nhập." });
       const id = String(parsedUrl.searchParams.get("id") || "").trim();
-      const proj = repo.getProjectById(id);
+      const proj = (await repo.getProjectById(id));
       if (!proj) return sendJson(res, 404, { error: "Không tìm thấy dự án." });
       const isAdmin = String(currentUser.username || "").toLowerCase() === dbLib.ADMIN_USERNAME;
       if (proj.authorId !== currentUser.id && !isAdmin) return sendJson(res, 403, { error: "Bạn không có quyền xóa dự án này." });
-      repo.deleteProject(id);
+      (await repo.deleteProject(id));
       return sendJson(res, 200, { ok: true, deletedId: id });
     }
 
     /* ---------- CLASSROOM & ARCADE HUB ---------- */
     if (pathname === "/api/classroom" && method === "GET") {
-      return sendJson(res, 200, { items: repo.listClassroomItems() });
+      return sendJson(res, 200, { items: (await repo.listClassroomItems()) });
     }
 
     if (pathname === "/api/classroom" && method === "POST") {
@@ -520,7 +570,7 @@ async function handler(req, res) {
       const action = String(body.action || "create");
 
       if (action === "vote") {
-        const item = repo.getClassroomItemById(String(body.itemId || ""));
+        const item = (await repo.getClassroomItemById(String(body.itemId || "")));
         if (!item || item.kind !== "poll") return sendJson(res, 404, { error: "Không tìm thấy bình chọn." });
         const optIdx = Number(body.optionIndex);
         const votes = item.data.votes || {};
@@ -529,14 +579,14 @@ async function handler(req, res) {
         }
         votes[currentUser.id] = optIdx;
         item.data.votes = votes;
-        repo.updateClassroomItemData(item.id, item.data);
-        return sendJson(res, 200, { ok: true, items: repo.listClassroomItems() });
+        (await repo.updateClassroomItemData(item.id, item.data));
+        return sendJson(res, 200, { ok: true, items: (await repo.listClassroomItems()) });
       }
 
       if (action === "award_star") {
-        const target = repo.getUserByUsername(String(body.username || "").trim().replace(/^@/, ""));
+        const target = (await repo.getUserByUsername(String(body.username || "").trim().replace(/^@/, "")));
         if (!target) return sendJson(res, 404, { error: "Không tìm thấy học sinh." });
-        const updated = repo.awardUserStars(target.id, Number(body.delta) || 1);
+        const updated = (await repo.awardUserStars(target.id, Number(body.delta) || 1));
         return sendJson(res, 200, { ok: true, user: updated });
       }
 
@@ -544,37 +594,37 @@ async function handler(req, res) {
       const title = String(body.title || "").trim().slice(0, 140);
       if (!title) return sendJson(res, 400, { error: "Thiếu tiêu đề." });
       const id = `cls-${Date.now()}-${crypto.randomBytes(2).toString("hex")}`;
-      repo.createClassroomItem({
+      (await repo.createClassroomItem({
         id,
         kind,
         title,
         data: body.data || {},
         authorId: currentUser.id,
         createdAt: new Date().toISOString()
-      });
-      return sendJson(res, 201, { ok: true, id, items: repo.listClassroomItems() });
+      }));
+      return sendJson(res, 201, { ok: true, id, items: (await repo.listClassroomItems()) });
     }
 
     if (pathname === "/api/classroom" && method === "DELETE") {
       if (!currentUser) return sendJson(res, 401, { error: "Vui lòng đăng nhập." });
       const id = String(parsedUrl.searchParams.get("id") || "").trim();
-      const item = repo.getClassroomItemById(id);
+      const item = (await repo.getClassroomItemById(id));
       if (!item) return sendJson(res, 404, { error: "Không tìm thấy mục." });
       const isAdmin = String(currentUser.username || "").toLowerCase() === dbLib.ADMIN_USERNAME;
       if (item.authorId !== currentUser.id && !isAdmin && currentUser.role !== "teacher") {
         return sendJson(res, 403, { error: "Không có quyền xóa mục này." });
       }
-      repo.deleteClassroomItem(id);
-      return sendJson(res, 200, { ok: true, items: repo.listClassroomItems() });
+      (await repo.deleteClassroomItem(id));
+      return sendJson(res, 200, { ok: true, items: (await repo.listClassroomItems()) });
     }
 
     /* ---------- ADMIN AUTH & DASHBOARD CRUD ---------- */
     if (pathname === "/api/admin/login" && method === "POST") {
       const body = await readJsonBody(req);
-      if (!repo.verifyAdminPin(body.pin)) {
+      if (!(await repo.verifyAdminPin(body.pin))) {
         return sendJson(res, 401, { error: "Mã PIN quản trị không chính xác." });
       }
-      const adminRow = repo.getUserByUsername(dbLib.ADMIN_USERNAME);
+      const adminRow = (await repo.getUserByUsername(dbLib.ADMIN_USERNAME));
       if (!adminRow) return sendJson(res, 500, { error: "Không tìm thấy tài khoản quản trị." });
 
       const alreadyAdmin = currentUser && String(currentUser.username || "").toLowerCase() === dbLib.ADMIN_USERNAME;
@@ -598,17 +648,17 @@ async function handler(req, res) {
       if (!adminSession) return sendJson(res, 401, { error: "Phiên quản trị không hợp lệ hoặc đã hết hạn." });
 
       if (pathname === "/api/admin/dashboard" && method === "GET") {
-        const users = repo.listUsers();
-        const messages = repo.listAllMessages(200);
-        const submissions = repo.listSubmissions(true);
-        const calls = repo.listAllCalls();
+        const users = (await repo.listUsers());
+        const messages = (await repo.listAllMessages(200));
+        const submissions = (await repo.listSubmissions(true));
+        const calls = (await repo.listAllCalls());
         return sendJson(res, 200, {
           stats: {
             userCount: users.length,
-            messageCount: repo.countMessages(),
+            messageCount: (await repo.countMessages()),
             submissionCount: submissions.length,
             activeCalls: calls.length,
-            dbSizeBytes: repo.getDbSizeBytes(),
+            dbSizeBytes: (await repo.getDbSizeBytes()),
             dbEngine: repo.engine
           },
           users,
@@ -625,10 +675,10 @@ async function handler(req, res) {
         const displayName = String(body.displayName || rawUser).trim().slice(0, 32) || rawUser;
         if (!/^[a-zA-Z0-9_.-]{3,24}$/.test(rawUser)) return sendJson(res, 400, { error: "Username dài 3–24 ký tự." });
         if (password.length < 4 || password.length > 128) return sendJson(res, 400, { error: "Mật khẩu 4–128 ký tự." });
-        if (repo.getUserByUsername(rawUser)) return sendJson(res, 409, { error: "Username đã tồn tại." });
+        if ((await repo.getUserByUsername(rawUser))) return sendJson(res, 409, { error: "Username đã tồn tại." });
         const { salt, hash } = dbLib.hashPassword(password);
         const id = String(Math.floor(100000000000 + Math.random() * 899999999999));
-        const created = repo.createUser({
+        const created = (await repo.createUser({
           id,
           username: rawUser,
           displayName,
@@ -638,13 +688,13 @@ async function handler(req, res) {
           salt,
           passwordHash: hash,
           createdAt: new Date().toISOString()
-        });
+        }));
         return sendJson(res, 201, { user: dbLib.formatUserRow(created) });
       }
 
       if (pathname === "/api/admin/users" && method === "PATCH") {
         const body = await readJsonBody(req);
-        const target = repo.getUserById(String(body.id || "").trim());
+        const target = (await repo.getUserById(String(body.id || "").trim()));
         if (!target) return sendJson(res, 404, { error: "Không tìm thấy người dùng." });
         const displayName = typeof body.displayName === "string" && body.displayName.trim() ? body.displayName.trim().slice(0, 32) : target.display_name;
         let badges = dbLib.formatUserRow(target).badges;
@@ -662,18 +712,18 @@ async function handler(req, res) {
           salt = c.salt;
           passwordHash = c.hash;
         }
-        const updated = repo.adminUpdateUser(target.id, { displayName, badges, salt, passwordHash });
+        const updated = (await repo.adminUpdateUser(target.id, { displayName, badges, salt, passwordHash }));
         return sendJson(res, 200, { user: dbLib.formatUserRow(updated) });
       }
 
       if (pathname === "/api/admin/users" && method === "DELETE") {
         const id = String(parsedUrl.searchParams.get("id") || "").trim();
-        const target = repo.getUserById(id);
+        const target = (await repo.getUserById(id));
         if (!target) return sendJson(res, 404, { error: "Không tìm thấy người dùng." });
         if (String(target.username || "").toLowerCase() === dbLib.ADMIN_USERNAME) {
           return sendJson(res, 400, { error: "Không thể xóa tài khoản quản trị gốc 6a7." });
         }
-        repo.deleteUser(id);
+        (await repo.deleteUser(id));
         return sendJson(res, 200, { ok: true, deletedId: id });
       }
 
@@ -681,11 +731,11 @@ async function handler(req, res) {
         const msgId = String(parsedUrl.searchParams.get("id") || "").trim();
         const channel = String(parsedUrl.searchParams.get("channel") || "").trim();
         if (msgId) {
-          repo.deleteMessage(msgId);
+          (await repo.deleteMessage(msgId));
           return sendJson(res, 200, { ok: true, deletedId: msgId });
         }
         if (channel === "all" || dbLib.TEXT_CHANNEL_IDS.has(channel)) {
-          repo.clearMessages(channel);
+          (await repo.clearMessages(channel));
           return sendJson(res, 200, { ok: true, cleared: channel });
         }
         return sendJson(res, 400, { error: "Thiếu id tin nhắn hoặc kênh hợp lệ." });
@@ -693,18 +743,18 @@ async function handler(req, res) {
 
       if (pathname === "/api/admin/submission-source" && method === "GET") {
         const slug = String(parsedUrl.searchParams.get("slug") || "").trim().toLowerCase();
-        const row = repo.getSubmission(slug);
+        const row = (await repo.getSubmission(slug));
         if (!row) return sendJson(res, 404, { error: "Không tìm thấy bài làm." });
         return sendJson(res, 200, { slug: row.slug, title: row.title, fileName: row.file_name, htmlContent: row.html_content });
       }
 
       if (pathname === "/api/admin/submissions" && method === "POST") {
         const body = await readJsonBody(req);
-        const adminRow = repo.getUserByUsername(dbLib.ADMIN_USERNAME);
+        const adminRow = (await repo.getUserByUsername(dbLib.ADMIN_USERNAME));
         const cleaned = String(body.slug || "").trim().toLowerCase().replace(/^\/+|\/+$/g, "");
-        const existing = repo.getSubmission(cleaned);
+        const existing = (await repo.getSubmission(cleaned));
         if (!existing) {
-          const check = dbLib.validateSlug(repo, cleaned, adminRow);
+          const check = (await dbLib.validateSlug(repo, cleaned, adminRow));
           if (!check.ok) return sendJson(res, 400, { error: check.reason });
         }
         const title = String(body.title || "").trim().slice(0, 100);
@@ -713,17 +763,17 @@ async function handler(req, res) {
           return sendJson(res, 400, { error: "Thiếu tiêu đề hoặc mã HTML không hợp lệ." });
         }
         const now = new Date().toISOString();
-        repo.upsertSubmission(
+        (await repo.upsertSubmission(
           { slug: cleaned, title, fileName: `${cleaned}.html`, authorId: adminRow.id, htmlContent, createdAt: now, updatedAt: now },
           Boolean(existing)
-        );
+        ));
         return sendJson(res, existing ? 200 : 201, { ok: true, slug: cleaned });
       }
 
       if (pathname === "/api/admin/submissions" && method === "DELETE") {
         const slug = String(parsedUrl.searchParams.get("slug") || "").trim().toLowerCase();
         if (!slug) return sendJson(res, 400, { error: "Thiếu slug bài làm." });
-        repo.deleteSubmission(slug);
+        (await repo.deleteSubmission(slug));
         return sendJson(res, 200, { ok: true, deletedSlug: slug });
       }
 
@@ -731,11 +781,11 @@ async function handler(req, res) {
         const room = String(parsedUrl.searchParams.get("room") || "").trim();
         const peerId = String(parsedUrl.searchParams.get("peerId") || "").trim();
         if (room === "all") {
-          repo.clearAllCalls();
+          (await repo.clearAllCalls());
           return sendJson(res, 200, { ok: true, cleared: "all" });
         }
         if (room && peerId) {
-          repo.leaveCall(room, peerId);
+          (await repo.leaveCall(room, peerId));
           return sendJson(res, 200, { ok: true, kicked: peerId });
         }
         return sendJson(res, 400, { error: "Thiếu tham số phòng gọi." });
@@ -748,6 +798,7 @@ async function handler(req, res) {
   } catch (err) {
     if (err && err.message === "BODY_TOO_LARGE") return sendJson(res, 413, { error: "Dữ liệu vượt quá giới hạn 4.5 MB." });
     if (err && err.message === "INVALID_JSON") return sendJson(res, 400, { error: "Định dạng JSON không hợp lệ." });
+    console.error("[api] " + (req.method || "GET") + " " + req.url + ":", err && err.stack ? err.stack : err);
     return sendJson(res, 500, { error: "Lỗi máy chủ nội bộ." });
   }
 }

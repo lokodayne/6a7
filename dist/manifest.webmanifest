@@ -1,0 +1,22 @@
+{
+  "name": "6A7 – THCS Vân Đồn",
+  "short_name": "6A7",
+  "description": "Nền tảng lưu giữ kỷ niệm của tập thể lớp 6A7 – THCS Vân Đồn, Quận 4: ảnh, sự kiện, lưu bút, kỷ yếu, trò chơi và Chat 6A7.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F5F9FF",
+  "theme_color": "#2F9BF0",
+  "lang": "vi",
+  "categories": ["education", "social", "photo"],
+  "icons": [
+    { "src": "/assets/pwa-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/assets/pwa-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Kỷ niệm", "url": "/memories", "icons": [{ "src": "/assets/pwa-192.png", "sizes": "192x192" }] },
+    { "name": "Sự kiện", "url": "/events", "icons": [{ "src": "/assets/pwa-192.png", "sizes": "192x192" }] },
+    { "name": "Lưu bút", "url": "/guestbook", "icons": [{ "src": "/assets/pwa-192.png", "sizes": "192x192" }] },
+    { "name": "Chat 6A7", "url": "/chat", "icons": [{ "src": "/assets/pwa-192.png", "sizes": "192x192" }] }
+  ]
+}

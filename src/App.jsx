@@ -1,0 +1,430 @@
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
+import { useI18n } from "./context/I18nContext";
+import { useToast } from "./context/ToastContext";
+import { apiRequest, getAdminToken, setAdminToken, setStoredToken } from "./lib/api";
+import SecurityShield from "./components/SecurityShield";
+import { AuthModal, DiscordProfileModal } from "./components/Modals";
+import { AdminDashboardModal, AdminGateModal } from "./components/AdminModals";
+import { ProjectViewerModal } from "./components/ProjectsHub";
+import PwaBanner from "./components/PwaBanner";
+import { installLinkInterceptor, navigate, useRoute } from "./app/router";
+import { usePrefs } from "./app/PrefsContext";
+import { SiteDataProvider, useSite } from "./app/SiteDataContext";
+import { activity, challengeProgress, todaysChallenges, useActivity } from "./app/activity";
+import { installRevealEngine, installScrollEngine } from "./ui/motion";
+import { ConfirmProvider, ErrorState, SkeletonGrid } from "./ui/primitives";
+import { LightboxProvider } from "./ui/Lightbox";
+import { BackToTop, Footer, Header } from "./shell/Shell";
+import CommandPalette from "./shell/CommandPalette";
+import { BackgroundFX } from "./shell/Effects";
+import * as audio from "./shell/audio";
+
+const ChatPage = lazy(() => import("./components/ChatPage"));
+const MemberDashboard = lazy(() => import("./components/MemberDashboard"));
+const PAGES = {
+  home: lazy(() => import("./pages/Home")),
+  about: lazy(() => import("./pages/About")),
+  members: lazy(() => import("./pages/Members")),
+  memories: lazy(() => import("./pages/Memories")),
+  albums: lazy(() => import("./pages/Albums")),
+  events: lazy(() => import("./pages/Events")),
+  timeline: lazy(() => import("./pages/Timeline")),
+  guestbook: lazy(() => import("./pages/Guestbook")),
+  games: lazy(() => import("./pages/Games")),
+  yearbook: lazy(() => import("./pages/Yearbook")),
+  settings: lazy(() => import("./pages/Settings")),
+  admin: lazy(() => import("./pages/Admin")),
+  offline: lazy(() => import("./pages/NotFound")),
+  notfound: lazy(() => import("./pages/NotFound"))
+};
+
+class PageBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+  componentDidUpdate(prev) {
+    if (prev.routeKey !== this.props.routeKey && this.state.error) this.setState({ error: null });
+  }
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="ui-container pg-pad">
+          <ErrorState text={String(this.state.error.message || this.state.error)} onRetry={() => window.location.reload()} />
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function IntroLoader() {
+  const site = useSite();
+  const [phase, setPhase] = useState(() => (sessionStorage.getItem("6a7_intro") ? "done" : "show"));
+  const start = useRef(performance.now());
+  useEffect(() => {
+    if (phase !== "show") return undefined;
+    const ready = site.status !== "loading";
+    const elapsed = performance.now() - start.current;
+    const wait = ready ? Math.max(0, 650 - elapsed) : 1600 - elapsed;
+    const t = window.setTimeout(() => {
+      sessionStorage.setItem("6a7_intro", "1");
+      setPhase("leaving");
+      window.setTimeout(() => setPhase("done"), 650);
+    }, Math.max(0, wait));
+    return () => window.clearTimeout(t);
+  }, [site.status, phase]);
+  if (phase === "done") return null;
+  return (
+    <div className={`intro${phase === "leaving" ? " is-leaving" : ""}`} role="status" aria-label="Đang tải 6A7">
+      <div className="intro-core">
+        <span className="intro-ring" />
+        <img src="/assets/header-avatar.jpg" alt="" width="88" height="88" />
+      </div>
+      <p className="intro-word"><span>6</span><span>A</span><span>7</span></p>
+      <span className="intro-bar"><i /></span>
+    </div>
+  );
+}
+
+/* Watches today's challenges and celebrates completions */
+function ChallengeWatcher() {
+  const act = useActivity();
+  const { L } = useI18n();
+  const { showToast } = useToast();
+  useEffect(() => {
+    for (const ch of todaysChallenges()) {
+      if (challengeProgress(act, ch) >= ch.goal && !act.daily.done.includes(ch.id)) {
+        if (activity.completeChallenge(ch.id)) {
+          audio.sfx("success");
+          showToast(`🏅 ${L("Hoàn thành thử thách:", "Challenge complete:")} ${L(ch.vi, ch.en)}`, { type: "success" });
+        }
+      }
+    }
+  }, [act, L, showToast]);
+  return null;
+}
+
+function SiteLayout({ route, user, onOpenAuth, onOpenProfile, onLogout, onOpenAdmin, legacyProps }) {
+  const { L } = useI18n();
+  const site = useSite();
+  const { registerSync, replacePrefs } = usePrefs();
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  useEffect(() => {
+    document.body.classList.add("v2");
+    document.documentElement.classList.remove("has-cursor", "cursor-out");
+    return () => document.body.classList.remove("v2");
+  }, []);
+  useEffect(() => audio.setSfxEnabled(false), []);
+
+  /* cross-device preference sync for signed-in members */
+  useEffect(() => {
+    if (!user) {
+      registerSync(null);
+      return undefined;
+    }
+    let timer = null;
+    let loaded = false;
+    apiRequest("/api/v2/me/prefs")
+      .then((r) => {
+        if (r.prefs) replacePrefs(r.prefs);
+      })
+      .catch(() => {})
+      .finally(() => {
+        loaded = true;
+      });
+    registerSync((p) => {
+      if (!loaded) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => apiRequest("/api/v2/me/prefs", { method: "PUT", body: { prefs: p } }).catch(() => {}), 1500);
+    });
+    return () => {
+      window.clearTimeout(timer);
+      registerSync(null);
+    };
+  }, [user?.id, registerSync, replacePrefs]);
+
+  /* keyboard shortcuts: Ctrl/⌘+K or "/" for search */
+  useEffect(() => {
+    const onKey = (e) => {
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen((v) => !v);
+      } else if (!typing && e.key === "/") {
+        e.preventDefault();
+        setSearchOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  /* analytics + activity per route */
+  useEffect(() => {
+    activity.visitPage(route.section);
+    if (navigator.doNotTrack !== "1") {
+      apiRequest("/api/v2/track", { method: "POST", body: { path: `/${route.parts[0] || ""}` } }).catch(() => {});
+    }
+  }, [route.key, route.section, route.parts]);
+
+  const Page = PAGES[route.section] || PAGES.notfound;
+
+  return (
+    <>
+      <BackgroundFX section={route.section} />
+      <Header
+        user={user}
+        onOpenAuth={onOpenAuth}
+        onOpenProfile={onOpenProfile}
+        onLogout={onLogout}
+        onOpenSearch={() => setSearchOpen(true)}
+      />
+      <main id="main-content" className="pg-main" key={route.path} tabIndex={-1}>
+        <PageBoundary routeKey={route.key}>
+          <Suspense
+            fallback={
+              <div className="ui-container pg-pad" aria-busy="true">
+                <SkeletonGrid count={6} />
+              </div>
+            }
+          >
+            {site.status === "error" ? (
+              <div className="ui-container pg-pad">
+                <ErrorState onRetry={site.reload} />
+              </div>
+            ) : (
+              <Page route={route} user={user} onOpenAuth={onOpenAuth} onOpenProfile={onOpenProfile} onOpenAdmin={onOpenAdmin} {...legacyProps} />
+            )}
+          </Suspense>
+        </PageBoundary>
+      </main>
+      <Footer onOpenAdmin={onOpenAdmin} />
+      <BackToTop />
+      <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
+      <ChallengeWatcher />
+      <IntroLoader />
+      <span className="sr-only" aria-live="polite">{L("Đã chuyển trang", "Page changed")}</span>
+    </>
+  );
+}
+
+export default function App() {
+  const { L } = useI18n();
+  const { showToast } = useToast();
+  const route = useRoute();
+
+  const [dashTab, setDashTab] = useState("overview");
+  const [user, setUser] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [channels, setChannels] = useState([]);
+  const [activeChannel, setActiveChannel] = useState("sanh-chung");
+  const [messages, setMessages] = useState([]);
+  const [members, setMembers] = useState([]);
+  const [submissions, setSubmissions] = useState([]);
+  const [friendsData, setFriendsData] = useState({ friends: [], incoming: [], outgoing: [] });
+  const [groups, setGroups] = useState([]);
+  const [projects, setProjects] = useState([]);
+  const [classroomItems, setClassroomItems] = useState([]);
+  const [callCounts, setCallCounts] = useState({});
+
+  const [authModal, setAuthModal] = useState({ open: false, mode: "login" });
+  const [profileTarget, setProfileTarget] = useState(null);
+  const [viewerProjectId, setViewerProjectId] = useState("");
+  const [adminGateOpen, setAdminGateOpen] = useState(false);
+  const [adminDashOpen, setAdminDashOpen] = useState(false);
+  const [adminTick, setAdminTick] = useState(0);
+
+  useEffect(() => {
+    installLinkInterceptor();
+    installRevealEngine();
+    installScrollEngine();
+  }, []);
+
+  const fetchBootstrap = useCallback(async (channelId) => {
+    try {
+      const data = await apiRequest(`/api/bootstrap?channel=${encodeURIComponent(channelId)}`);
+      setUser(data.user || null);
+      if (Array.isArray(data.channels)) setChannels(data.channels);
+      setMessages(Array.isArray(data.messages) ? data.messages : []);
+      setMembers(Array.isArray(data.members) ? data.members : []);
+      setSubmissions(Array.isArray(data.submissions) ? data.submissions : []);
+      setFriendsData(data.friends || { friends: [], incoming: [], outgoing: [] });
+      setGroups(Array.isArray(data.groups) ? data.groups : []);
+      setProjects(Array.isArray(data.projects) ? data.projects : []);
+      setClassroomItems(Array.isArray(data.classroom) ? data.classroom : []);
+      setCallCounts(data.callCounts || {});
+    } catch {
+    } finally {
+      setAuthReady(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchBootstrap(activeChannel);
+  }, [activeChannel, fetchBootstrap]);
+
+  /* Lightweight polling when in /chat or /dashboard */
+  useEffect(() => {
+    if ((route.section !== "chat" && route.section !== "dashboard") || !user) return undefined;
+    const id = window.setInterval(() => {
+      if (!document.hidden) fetchBootstrap(activeChannel);
+    }, route.section === "chat" ? 3200 : 6000);
+    return () => window.clearInterval(id);
+  }, [route.section, user, activeChannel, fetchBootstrap]);
+
+  /* /dashboard requires an account */
+  useEffect(() => {
+    if (authReady && route.section === "dashboard" && !user) {
+      navigate("/", { replace: true });
+      setAuthModal({ open: true, mode: "login" });
+    }
+  }, [authReady, route.section, user]);
+
+  const handleAuthSuccess = useCallback(
+    (authedUser) => {
+      setUser(authedUser);
+      showToast(`${L("Chào mừng", "Welcome")}, ${authedUser.displayName || authedUser.username}!`, { type: "success" });
+      fetchBootstrap(activeChannel);
+    },
+    [activeChannel, fetchBootstrap, showToast, L]
+  );
+
+  const handleLogout = useCallback(() => {
+    setStoredToken("");
+    setUser(null);
+    if (route.section === "dashboard" || route.section === "chat") navigate("/");
+    showToast(L("Đã đăng xuất.", "Signed out."));
+    fetchBootstrap("sanh-chung");
+  }, [route.section, fetchBootstrap, showToast, L]);
+
+  const handleOpenAdmin = useCallback(() => {
+    if (getAdminToken()) navigate("/admin");
+    else setAdminGateOpen(true);
+  }, []);
+
+  const handleAdminUnlocked = useCallback(
+    (_adminTok, adminUser) => {
+      if (adminUser) setUser(adminUser);
+      setAdminGateOpen(false);
+      setAdminTick((n) => n + 1);
+      navigate("/admin");
+      fetchBootstrap(activeChannel);
+    },
+    [activeChannel, fetchBootstrap]
+  );
+
+  const handleLockAdmin = useCallback(() => {
+    setAdminToken("");
+    setAdminDashOpen(false);
+    setAdminTick((n) => n + 1);
+    showToast(L("Đã khóa phiên Admin.", "Admin session locked."));
+  }, [showToast, L]);
+
+  const legacy = { members, projects, classroomItems, refresh: () => fetchBootstrap(activeChannel) };
+  const openAuth = (mode) => setAuthModal({ open: true, mode: mode || "login" });
+
+  let body;
+  if (route.section === "chat") {
+    body = (
+      <Suspense fallback={<div className="chat-auth-screen"><p style={{ color: "#fff" }}>Đang mở Chat 6A7...</p></div>}>
+        <ChatPage
+          user={user}
+          channels={channels}
+          activeChannel={activeChannel}
+          onSelectChannel={setActiveChannel}
+          messages={messages}
+          members={members}
+          friendsData={friendsData}
+          groups={groups}
+          callCounts={callCounts}
+          onRefresh={() => fetchBootstrap(activeChannel)}
+          onNavigate={(p) => navigate(p)}
+          onOpenAuth={openAuth}
+          onOpenProfile={setProfileTarget}
+        />
+      </Suspense>
+    );
+  } else if (route.section === "dashboard" && user) {
+    body = (
+      <Suspense fallback={<div className="ui-container pg-pad"><SkeletonGrid count={4} /></div>}>
+      <MemberDashboard
+        user={user}
+        activeTab={dashTab}
+        onSelectTab={setDashTab}
+        messages={messages}
+        members={members}
+        submissions={submissions}
+        projects={projects}
+        classroomItems={classroomItems}
+        onRefresh={() => fetchBootstrap(activeChannel)}
+        onNavigate={(p) => navigate(p)}
+        onOpenProfile={setProfileTarget}
+        onOpenProject={setViewerProjectId}
+        onOpenAuth={openAuth}
+        onUserUpdated={(u) => setUser(u)}
+        onLogout={handleLogout}
+      />
+      </Suspense>
+    );
+  } else {
+    body = (
+      <SiteLayout
+        route={route}
+        user={user}
+        onOpenAuth={openAuth}
+        onOpenProfile={setProfileTarget}
+        onLogout={handleLogout}
+        onOpenAdmin={handleOpenAdmin}
+        legacyProps={{
+          projects,
+          classroomItems,
+          onOpenProject: setViewerProjectId,
+          onRefreshLegacy: () => fetchBootstrap(activeChannel),
+          onOpenLegacyAdmin: () => setAdminDashOpen(true),
+          onLockAdmin: handleLockAdmin,
+          adminTick
+        }}
+      />
+    );
+  }
+
+  return (
+    <SiteDataProvider user={user} legacy={legacy}>
+      <ConfirmProvider>
+        <LightboxProvider>
+          <SecurityShield />
+          <a className="skip-link" href="#main-content">{L("Chuyển đến nội dung chính", "Skip to main content")}</a>
+          {body}
+
+          <AuthModal
+            open={authModal.open}
+            initialMode={authModal.mode}
+            onClose={() => setAuthModal((s) => ({ ...s, open: false }))}
+            onAuthSuccess={handleAuthSuccess}
+          />
+          <DiscordProfileModal
+            target={profileTarget}
+            currentUser={user}
+            onClose={() => setProfileTarget(null)}
+            onUserUpdated={(u) => {
+              setUser(u);
+              setProfileTarget(u);
+              fetchBootstrap(activeChannel);
+            }}
+            onSwitchAccount={() => setAuthModal({ open: true, mode: "login" })}
+            onLogout={handleLogout}
+          />
+          <ProjectViewerModal projectId={viewerProjectId} currentUser={user} onClose={() => setViewerProjectId("")} onChanged={() => fetchBootstrap(activeChannel)} />
+          <AdminGateModal open={adminGateOpen} currentUser={user} onClose={() => setAdminGateOpen(false)} onUnlocked={handleAdminUnlocked} />
+          <AdminDashboardModal open={adminDashOpen} onClose={() => setAdminDashOpen(false)} onLock={handleLockAdmin} onDataChanged={() => fetchBootstrap(activeChannel)} />
+          {route.section !== "chat" && <PwaBanner />}
+        </LightboxProvider>
+      </ConfirmProvider>
+    </SiteDataProvider>
+  );
+}

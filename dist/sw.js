@@ -1,5 +1,5 @@
 /* 6A7 service worker — offline shell + cache-first static assets + cached media */
-const CACHE_NAME = "6a7-v7";
+const CACHE_NAME = "6a7-v8";
 const MEDIA_CACHE = "6a7-media-v1";
 const STATIC_ASSETS = [
   "/",
@@ -89,4 +89,58 @@ self.addEventListener("fetch", (event) => {
       })
       .catch(() => caches.match(spa ? "/" : req))
   );
+});
+
+/* ---------- Web Push: new chat messages and incoming calls ---------- */
+const IS_IOS = /iPhone|iPad|iPod/i.test(self.navigator.userAgent) || (self.navigator.platform === "MacIntel" && self.navigator.maxTouchPoints > 1);
+
+self.addEventListener("push", (event) => {
+  let p = {};
+  try {
+    p = event.data ? event.data.json() : {};
+  } catch {
+    p = { title: "6A7", body: event.data ? event.data.text() : "" };
+  }
+  event.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const focused = wins.find((c) => c.focused && c.visibilityState === "visible");
+    /* 6A7 is open and in front: let the page show it in-app instead of a system banner.
+       iOS requires a visible notification for every push, so it always gets one. */
+    if (focused) focused.postMessage({ type: "push", payload: p });
+    if (focused && !IS_IOS) return;
+    const isCall = p.type === "call";
+    await self.registration.showNotification(p.title || "6A7", {
+      body: p.body || "",
+      icon: "/assets/pwa-192.png",
+      badge: "/assets/favicon.png",
+      tag: p.tag || (isCall ? "call" : "chat"),
+      renotify: true,
+      requireInteraction: isCall,
+      vibrate: isCall ? [300, 150, 300, 150, 300] : [120],
+      data: { url: p.url || "/chat" },
+      actions: isCall ? [{ action: "join", title: "Tham gia" }, { action: "dismiss", title: "Bỏ qua" }] : []
+    });
+    if (self.navigator.setAppBadge && !isCall) self.navigator.setAppBadge().catch(() => {});
+  })());
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  if (event.action === "dismiss") return;
+  const url = (event.notification.data && event.notification.data.url) || "/chat";
+  event.waitUntil((async () => {
+    if (self.navigator.clearAppBadge) self.navigator.clearAppBadge().catch(() => {});
+    const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const win = wins.find((c) => new URL(c.url).origin === self.location.origin);
+    if (win) {
+      win.postMessage({ type: "open", url });
+      return win.focus();
+    }
+    return self.clients.openWindow(url);
+  })());
+});
+
+self.addEventListener("pushsubscriptionchange", (event) => {
+  /* the page re-subscribes on next open (ensurePushSubscription) */
+  event.waitUntil(Promise.resolve());
 });

@@ -8,6 +8,7 @@ import { AdminDashboardModal, AdminGateModal } from "./components/AdminModals";
 import { ProjectViewerModal } from "./components/ProjectsHub";
 import PwaBanner from "./components/PwaBanner";
 import PwaGate from "./components/PwaGate";
+import NotifyPrompt, { pushSupported } from "./components/NotifyPrompt";
 import { installLinkInterceptor, navigate, useRoute } from "./app/router";
 import { usePrefs } from "./app/PrefsContext";
 import { SiteDataProvider, useSite } from "./app/SiteDataContext";
@@ -83,7 +84,7 @@ function IntroLoader() {
     <div className={`intro${phase === "leaving" ? " is-leaving" : ""}`} role="status" aria-label="Đang tải 6A7">
       <div className="intro-core">
         <span className="intro-ring" />
-        <img src="/assets/logo-6a7.svg" alt="" width="88" height="88" />
+        <img src="/assets/header-avatar.jpg" alt="" width="88" height="88" />
       </div>
       <p className="intro-word"><span>6</span><span>A</span><span>7</span></p>
       <span className="intro-bar"><i /></span>
@@ -233,6 +234,7 @@ export default function App() {
   const [classroomItems, setClassroomItems] = useState([]);
   const [callCounts, setCallCounts] = useState({});
   const [typing, setTyping] = useState([]);
+  const [pendingCall, setPendingCall] = useState("");
 
   const [authModal, setAuthModal] = useState({ open: false, mode: "login" });
   const [profileTarget, setProfileTarget] = useState(null);
@@ -328,7 +330,9 @@ export default function App() {
   useEffect(() => {
     if (!user) return undefined;
     const beat = () => {
-      if (!document.hidden) apiRequest("/api/presence", { method: "POST" }).catch(() => {});
+      if (document.hidden) return;
+      apiRequest("/api/presence", { method: "POST" }).catch(() => {});
+      if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {});
     };
     beat();
     const id = window.setInterval(beat, 45000);
@@ -346,6 +350,45 @@ export default function App() {
       window.removeEventListener("pagehide", onHide);
     };
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* Links from notifications: /chat?channel=…&call=… open that chat (and offer to join the call) */
+  const openChatLink = useCallback((url) => {
+    try {
+      const u = new URL(url, window.location.origin);
+      const ch = u.searchParams.get("channel");
+      const call = u.searchParams.get("call");
+      if (ch) setActiveChannel(ch);
+      if (call) setPendingCall(call);
+      if (u.pathname.startsWith("/chat")) {
+        if (route.section !== "chat") navigate("/chat");
+        else if (u.search) window.history.replaceState(null, "", "/chat");
+      }
+    } catch {}
+  }, [route.section]);
+  useEffect(() => {
+    if (route.section === "chat" && window.location.search) openChatLink(window.location.href);
+  }, [route.section]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* Messages from the service worker: a tapped notification, or a push that arrived while 6A7 was open */
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return undefined;
+    const onMsg = (e) => {
+      const d = e.data || {};
+      if (d.type === "open" && d.url) openChatLink(d.url);
+      if (d.type === "push" && d.payload) {
+        const p = d.payload;
+        const viewing = route.section === "chat" && p.channel === channelRef.current && !document.hidden;
+        if (p.type === "call") {
+          if (p.room) setPendingCall(p.room);
+          showToast(`${p.title}`, { type: "info" });
+        } else if (!viewing) {
+          showToast(`💬 ${p.title}: ${p.body}`, { type: "info" });
+        }
+      }
+    };
+    navigator.serviceWorker.addEventListener("message", onMsg);
+    return () => navigator.serviceWorker.removeEventListener("message", onMsg);
+  }, [openChatLink, route.section, showToast]);
 
   /* /dashboard requires an account */
   useEffect(() => {
@@ -365,6 +408,15 @@ export default function App() {
   );
 
   const handleLogout = useCallback(() => {
+    /* this device should stop receiving the signed-out user's notifications */
+    if (pushSupported()) {
+      const token = getStoredToken();
+      navigator.serviceWorker.getRegistration().then((reg) => reg && reg.pushManager.getSubscription()).then((sub) => {
+        if (!sub) return;
+        fetch("/api/push/unsubscribe", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ endpoint: sub.endpoint }) }).catch(() => {});
+        sub.unsubscribe().catch(() => {});
+      }).catch(() => {});
+    }
     setStoredToken("");
     setUser(null);
     if (route.section === "dashboard" || route.section === "chat") navigate("/");
@@ -414,6 +466,8 @@ export default function App() {
           groups={groups}
           callCounts={callCounts}
           typing={typing}
+          pendingCall={pendingCall}
+          onClearPendingCall={() => setPendingCall("")}
           onRefresh={refreshChat}
           onNavigate={navigate}
           onOpenAuth={openAuth}
@@ -496,6 +550,7 @@ export default function App() {
           <AdminDashboardModal open={adminDashOpen} onClose={() => setAdminDashOpen(false)} onLock={handleLockAdmin} onDataChanged={() => fetchBootstrap(activeChannel)} />
           {route.section !== "chat" && !user && <PwaBanner />}
           <PwaGate user={user} onLogout={handleLogout} />
+          <NotifyPrompt user={user} onToast={(m) => showToast(m)} />
         </LightboxProvider>
       </ConfirmProvider>
     </SiteDataProvider>

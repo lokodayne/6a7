@@ -183,7 +183,7 @@ export function Header({ user, onOpenAuth, onOpenProfile, onLogout, onOpenSearch
         <div className="sh-bar">
           <a href="/" className="sh-brand" ref={brandRef} aria-label="6A7 – Trang chủ">
             <span className="sh-brand-mark">
-              <img src="/assets/logo-6a7.svg" alt="" width="36" height="36" />
+              <img src="/assets/header-avatar.jpg" alt="" width="36" height="36" />
             </span>
             <span className="sh-brand-text">
               <strong>6A7</strong>

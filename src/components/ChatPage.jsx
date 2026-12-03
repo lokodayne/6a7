@@ -3,6 +3,7 @@ import { useToast } from "../context/ToastContext";
 import { apiRequest, formatBytes, initialsOf } from "../lib/api";
 import Icon from "./Icons";
 import { useCall, useSpeaking } from "./chat/useCall";
+import ImageViewer, { openChatImage } from "./chat/ImageViewer";
 import "../styles/chat.css";
 
 const QUICK_EMOJIS = ["😀", "😂", "🥹", "😍", "😎", "🥳", "👍", "👏", "🙌", "🔥", "❤️", "🎉", "📚", "✨", "💯", "🤔"];
@@ -37,6 +38,23 @@ function Avatar({ name, color, size = 36, presence }) {
 }
 
 /* ---------------- Messages ---------------- */
+const CallNotice = memo(function CallNotice({ m, live }) {
+  const att = m.attachment || {};
+  const start = att.event === "start";
+  return (
+    <div className={`cx-callnote${start ? " is-start" : " is-end"}${live ? " is-live" : ""}`}>
+      <span className="cx-callnote-ico" aria-hidden="true"><Icon name={att.video ? "video" : "phone"} size={15} /></span>
+      <span className="cx-callnote-text">{String(m.text || "").replace(/^📞\s*/, "")}</span>
+      <time>{timeOf(m.createdAt)}</time>
+      {start && live && (
+        <button type="button" className="cx-btn is-sm" onClick={() => window.dispatchEvent(new CustomEvent("cx-join-call", { detail: { room: att.room, video: Boolean(att.video) } }))}>
+          Tham gia
+        </button>
+      )}
+    </div>
+  );
+});
+
 const Message = memo(function Message({ m, grouped, myId, onReact, onPin, onOpenAuthor }) {
   const mine = m.authorId === myId;
   const att = m.attachment;
@@ -60,9 +78,9 @@ const Message = memo(function Message({ m, grouped, myId, onReact, onPin, onOpen
         )}
         {m.text && <p className="cx-msg-text">{m.text}</p>}
         {att?.kind === "image" && (
-          <a href={attUrl(att)} target="_blank" rel="noopener noreferrer" className="cx-att-img">
+          <button type="button" className="cx-att-img" onClick={() => openChatImage(attUrl(att), att.name)} aria-label="Xem ảnh">
             <img src={attUrl(att)} alt={att.name} loading="lazy" decoding="async" />
-          </a>
+          </button>
         )}
         {att?.kind === "audio" && <audio className="cx-att-audio" controls src={attUrl(att)} preload="none" />}
         {att?.kind === "file" && (
@@ -94,7 +112,7 @@ const Message = memo(function Message({ m, grouped, myId, onReact, onPin, onOpen
   );
 });
 
-const MessageList = memo(function MessageList({ messages, myId, channelKey, onReact, onPin, onOpenAuthor, emptyText }) {
+const MessageList = memo(function MessageList({ messages, myId, channelKey, onReact, onPin, onOpenAuthor, emptyText, callCounts = {} }) {
   const scroller = useRef(null);
   const nearBottom = useRef(true);
   const [unseen, setUnseen] = useState(0);
@@ -133,6 +151,12 @@ const MessageList = memo(function MessageList({ messages, myId, channelKey, onRe
     if (!prev || dayKey(prev.createdAt) !== dayKey(m.createdAt)) {
       rows.push(<div key={`d-${dayKey(m.createdAt)}`} className="cx-day"><span>{dayLabel(m.createdAt)}</span></div>);
       prev = null;
+    }
+    if (m.attachment?.kind === "call") {
+      const isLatestStart = m.attachment.event === "start" && !messages.some((x) => x.attachment?.kind === "call" && x.attachment.room === m.attachment.room && Date.parse(x.createdAt) > Date.parse(m.createdAt));
+      rows.push(<CallNotice key={m.id} m={m} live={isLatestStart && (callCounts[m.attachment.room] || 0) > 0} />);
+      prev = null;
+      continue;
     }
     const grouped = Boolean(prev && prev.authorId === m.authorId && Date.parse(m.createdAt) - Date.parse(prev.createdAt) < GROUP_GAP_MS);
     rows.push(<Message key={m.id} m={m} grouped={grouped} myId={myId} onReact={onReact} onPin={onPin} onOpenAuthor={onOpenAuthor} />);
@@ -419,6 +443,8 @@ export default function ChatPage({
   groups,
   callCounts,
   typing = [],
+  pendingCall = "",
+  onClearPendingCall,
   onRefresh,
   onNavigate,
   onOpenAuth,
@@ -438,6 +464,7 @@ export default function ChatPage({
   const [groupName, setGroupName] = useState("");
   const [groupMembers, setGroupMembers] = useState("");
   const [invite, setInvite] = useState("");
+  const [ignoredCalls, setIgnoredCalls] = useState({});
 
   useEffect(() => {
     document.body.classList.add("cx-body");
@@ -567,6 +594,39 @@ export default function ChatPage({
     }
   };
 
+  const startCallRef = useRef(startCall);
+  startCallRef.current = startCall;
+  useEffect(() => {
+    const onJoin = (e) => e.detail?.room && startCallRef.current(e.detail.room, Boolean(e.detail.video));
+    window.addEventListener("cx-join-call", onJoin);
+    return () => window.removeEventListener("cx-join-call", onJoin);
+  }, []);
+
+  /* Incoming calls: a private/group call in progress that you're not in yet */
+  const ringing = useMemo(() => {
+    const mine = [...friends.map((f) => ({ room: f.dmChannel, label: f.user.displayName, kind: "dm" })), ...groups.map((g) => ({ room: g.channelId, label: g.name, kind: "grp" }))];
+    const list = mine.filter((r) => (callCounts[r.room] || 0) > 0 && call.room !== r.room && !ignoredCalls[r.room]);
+    if (pendingCall && call.room !== pendingCall && !list.some((r) => r.room === pendingCall) && !ignoredCalls[pendingCall]) {
+      const label = (channels.find((c) => c.id === pendingCall) || {}).name || "Cuộc gọi";
+      list.unshift({ room: pendingCall, label, kind: "room" });
+    }
+    return list;
+  }, [friends, groups, callCounts, call.room, ignoredCalls, pendingCall, channels]);
+  const ignoreCall = (room) => {
+    setIgnoredCalls((x) => ({ ...x, [room]: true }));
+    if (room === pendingCall) onClearPendingCall?.();
+  };
+  useEffect(() => {
+    if (pendingCall && call.room === pendingCall) onClearPendingCall?.();
+  }, [pendingCall, call.room, onClearPendingCall]);
+  /* forget "ignored" once that call has ended, so the next one rings again */
+  useEffect(() => {
+    setIgnoredCalls((x) => {
+      const next = Object.fromEntries(Object.entries(x).filter(([room]) => (callCounts[room] || 0) > 0));
+      return Object.keys(next).length === Object.keys(x).length ? x : next;
+    });
+  }, [callCounts]);
+
   const act = async (fn, okMsg) => {
     try {
       const r = await fn();
@@ -616,7 +676,7 @@ export default function ChatPage({
     return (
       <div className="cx-app cx-auth">
         <div className="cx-auth-card">
-          <img src="/assets/logo-6a7.svg" alt="6A7" width="72" height="72" />
+          <img src="/assets/header-avatar.jpg" alt="6A7" width="72" height="72" />
           <h1>Chat 6A7</h1>
           <p>Đăng nhập để trò chuyện cùng lớp, nhắn tin riêng, tạo nhóm và gọi thoại / video.</p>
           <div className="cx-auth-actions">
@@ -634,7 +694,7 @@ export default function ChatPage({
       {/* Rail */}
       <nav className="cx-rail" aria-label="Điều hướng chat">
         <button type="button" className={`cx-rail-btn is-logo${tab === "server" ? " is-active" : ""}`} onClick={() => { setTab("server"); setDrawer(true); }} title="Lớp 6A7">
-          <img src="/assets/logo-6a7.svg" alt="Lớp 6A7" width="44" height="44" />
+          <img src="/assets/header-avatar.jpg" alt="Lớp 6A7" width="44" height="44" />
         </button>
         <button type="button" className={`cx-rail-btn${tab === "social" ? " is-active" : ""}`} onClick={() => { setTab("social"); setDrawer(true); }} title="Bạn bè & nhóm">
           <Icon name="users" size={20} />
@@ -803,6 +863,18 @@ export default function ChatPage({
           </div>
         )}
 
+        {ringing.length > 0 && (
+          <div className="cx-ring" role="alert">
+            <span className="cx-ring-ico" aria-hidden="true"><Icon name="phone" size={18} /></span>
+            <div className="cx-ring-text">
+              <strong>{ringing[0].kind === "dm" ? `${ringing[0].label} đang gọi bạn` : `Đang có cuộc gọi: ${ringing[0].label}`}</strong>
+              <small>{(callCounts[ringing[0].room] || 0) > 0 ? `${callCounts[ringing[0].room]} người trong cuộc gọi` : "Nhấn để tham gia"}{ringing.length > 1 ? ` · +${ringing.length - 1} cuộc gọi khác` : ""}</small>
+            </div>
+            <button type="button" className="cx-btn is-sm cx-ring-join" onClick={() => { const r = ringing[0]; if (r.kind !== "room") onSelectChannel(r.room); startCall(r.room, r.room === "phong-video"); }}>Tham gia</button>
+            <button type="button" className="cx-btn is-sm is-ghost" onClick={() => ignoreCall(ringing[0].room)}>Bỏ qua</button>
+          </div>
+        )}
+
         {call.inCall && stageOpen && <CallStage call={call} user={user} roomLabel={roomLabel} onMinimize={() => setStageOpen(false)} />}
 
         <MessageList
@@ -812,9 +884,11 @@ export default function ChatPage({
           onReact={react}
           onPin={pin}
           onOpenAuthor={openAuthor}
+          callCounts={callCounts}
           emptyText={search ? "Không có tin nhắn phù hợp." : `Đây là khởi đầu của ${icon}${heading}. Hãy gửi lời chào!`}
         />
         <TypingIndicator names={typing.map((t) => t.name)} />
+        <ImageViewer />
         <Composer placeholder={`Nhắn tới ${icon}${heading}`} onSend={send} onToast={toast} onTyping={reportTyping} />
       </main>
 

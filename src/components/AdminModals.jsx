@@ -91,7 +91,7 @@ export function AdminGateModal({ open, currentUser, onClose, onUnlocked }) {
       <div className="hub-modal-card admin-gate-card" id="admin-gate-card" ref={cardRef}>
         <div className="hub-modal-head">
           <div className="hub-modal-brand">
-            <img src="/assets/logo-6a7.svg" alt="" width="36" height="36" />
+            <img src="/assets/header-avatar.jpg" alt="" width="36" height="36" />
             <div>
               <h3>{t("admin_gate_title")}</h3>
               <p id="admin-gate-sub">
@@ -352,7 +352,7 @@ export function AdminDashboardModal({ open, onClose, onLock, onDataChanged }) {
       <div className="admin-panel">
         <div className="admin-head">
           <div className="admin-head-brand">
-            <img src="/assets/logo-6a7.svg" alt="" width="38" height="38" />
+            <img src="/assets/header-avatar.jpg" alt="" width="38" height="38" />
             <div>
               <h3>6A7 Admin Dashboard</h3>
               <p id="admin-db-meta">

@@ -3,6 +3,53 @@
 const crypto = require("crypto");
 const dbLib = require("../lib/db");
 const v2 = require("../lib/v2");
+const push = require("../lib/push");
+
+/* Keep work alive after the response on Vercel (waitUntil); plain promise locally. */
+let vercelWaitUntil = null;
+try {
+  vercelWaitUntil = require("@vercel/functions").waitUntil;
+} catch {
+  vercelWaitUntil = null;
+}
+function background(task) {
+  const p = Promise.resolve().then(task).catch((err) => console.error("[bg]", err && err.message));
+  try {
+    if (vercelWaitUntil) vercelWaitUntil(p);
+  } catch {}
+  return p;
+}
+
+const CALL_ROOM_LABEL = { "phong-thoai": "Phòng thoại", "phong-video": "Phòng video" };
+const callChannelOf = (roomId) => (roomId.startsWith("dm:") || roomId.startsWith("grp:") ? roomId : "sanh-chung");
+const fmtDuration = (sec) => {
+  const s = Math.max(0, Math.round(sec));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (h) return `${h} giờ ${m} phút`;
+  if (m) return `${m} phút ${s % 60} giây`;
+  return `${s} giây`;
+};
+
+/* Post "call ended" notices for rooms that emptied out (idempotent: fixed message id). */
+async function finalizeCalls(repo, counts, callDocs) {
+  const now = Date.now();
+  for (const c of callDocs || []) {
+    if ((counts[c.id] || 0) > 0 || now - Number(c.startedAt || 0) < 8000) continue;
+    await repo.docDelete("calls", c.id).catch(() => {});
+    const dur = (now - Number(c.startedAt || now)) / 1000;
+    await Promise.resolve(
+      repo.createMessage({
+        id: `msg-callend-${crypto.createHash("sha1").update(`${c.id}|${c.startedAt}`).digest("hex").slice(0, 16)}`,
+        channel: c.channel || callChannelOf(c.id),
+        authorId: c.by,
+        text: `📞 Cuộc gọi ${c.video ? "video" : "thoại"} đã kết thúc · ${fmtDuration(dur)}`,
+        attachment: { kind: "call", event: "end", room: c.id, video: Boolean(c.video), durationSec: Math.round(dur), name: "call", mime: "", size: 0 },
+        createdAt: new Date().toISOString()
+      })
+    ).catch(() => {});
+  }
+}
 
 const MAX_BODY_BYTES = 4.5 * 1024 * 1024;
 const MAX_ATTACHMENT_LEN = 3.2 * 1024 * 1024;
@@ -52,11 +99,14 @@ function resolveApiPathname(parsedUrl) {
 }
 
 /* Replace inline base64 attachments with a URL so chat polls stay small */
-function lightMessages(list) {
+/* <img>/<audio> requests carry no login token, so private-chat files get a signed link
+   that only people who can already read the message ever receive. */
+const attSig = (secret, id) => crypto.createHmac("sha256", String(secret)).update(`att|${id}`).digest("hex").slice(0, 32);
+function lightMessages(list, secret) {
   return (list || []).map((m) => {
     if (!m.attachment || !m.attachment.dataUrl) return m;
     const { dataUrl, ...att } = m.attachment;
-    return { ...m, attachment: { ...att, url: `/api/messages/att/${encodeURIComponent(m.id)}` } };
+    return { ...m, attachment: { ...att, url: `/api/messages/att/${encodeURIComponent(m.id)}?k=${attSig(secret, m.id)}` } };
   });
 }
 
@@ -212,7 +262,7 @@ async function handler(req, res) {
         user: dbLib.formatUserRow(currentUser),
         channels: dbLib.CHANNELS,
         activeChannel,
-        messages: lightMessages(await repo.listMessages(activeChannel, 100)),
+        messages: lightMessages(await repo.listMessages(activeChannel, 100), secret),
         members: (await repo.listUsers()),
         submissions: (await repo.listSubmissions(false)),
         friends: currentUser ? (await repo.getFriendshipsForUser(currentUser.id)) : { friends: [], incoming: [], outgoing: [] },
@@ -228,19 +278,22 @@ async function handler(req, res) {
       const reqCh = parsedUrl.searchParams.get("channel") || "sanh-chung";
       const uid = currentUser ? currentUser.id : null;
       const activeChannel = (await repo.canAccessChannel(uid, reqCh)) ? reqCh : "sanh-chung";
-      const [messages, members, friends, groups, callCounts, typingDocs] = await Promise.all([
+      const [messages, members, friends, groups, callCounts, typingDocs, callDocs] = await Promise.all([
         repo.listMessages(activeChannel, 100),
         repo.listUsers(),
         uid ? repo.getFriendshipsForUser(uid) : { friends: [], incoming: [], outgoing: [] },
         uid ? repo.listGroupsForUser(uid) : [],
         repo.getCallCounts(),
-        repo.docList("typing")
+        repo.docList("typing"),
+        repo.docList("calls")
       ]);
+      const typingList = typingDocs || [];
+      if (callDocs.length) background(() => finalizeCalls(repo, callCounts, callDocs));
       const now = Date.now();
-      const typing = typingDocs
+      const typing = typingList
         .filter((t) => t.channel === activeChannel && now - Number(t.at) < 6000 && t.userId !== uid)
         .map((t) => ({ userId: t.userId, name: t.name }));
-      return sendJson(res, 200, { activeChannel, messages: lightMessages(messages), members, friends, groups, callCounts, typing });
+      return sendJson(res, 200, { activeChannel, messages: lightMessages(messages, secret), members, friends, groups, callCounts, typing });
     }
 
     /* ---------- "Ai đó đang soạn tin": short-lived typing records ---------- */
@@ -259,7 +312,9 @@ async function handler(req, res) {
     if (pathname.startsWith("/api/messages/att/") && method === "GET") {
       const id = decodeURIComponent(pathname.slice("/api/messages/att/".length));
       const att = await repo.getMessageAttachment(id);
-      if (!att || !(await repo.canAccessChannel(currentUser ? currentUser.id : null, att.channel))) {
+      const k = String(parsedUrl.searchParams.get("k") || "");
+      const signed = /^[0-9a-f]{32}$/.test(k) && crypto.timingSafeEqual(Buffer.from(k), Buffer.from(attSig(secret, id)));
+      if (!att || !(signed || (await repo.canAccessChannel(currentUser ? currentUser.id : null, att.channel)))) {
         return sendJson(res, 404, { error: "Không tìm thấy tệp." });
       }
       const m = String(att.dataUrl).match(/^data:([^;,]*)(;base64)?,(.*)$/s);
@@ -366,6 +421,17 @@ async function handler(req, res) {
       const now = new Date().toISOString();
       (await repo.createMessage({ id, channel, authorId: currentUser.id, text, attachment: att, createdAt: now }));
       Promise.resolve().then(() => repo.docDelete("typing", `${channel}|${currentUser.id}`)).catch(() => {});
+      background(async () => {
+        const recipients = await push.channelRecipients(repo, channel);
+        const who = currentUser.display_name || currentUser.username;
+        const where = channel.startsWith("dm:") ? "" : channel.startsWith("grp:") ? " (nhóm)" : ` · #${channel}`;
+        const preview = text || (att ? (att.kind === "image" ? "📷 Đã gửi một ảnh" : att.kind === "audio" ? "🎤 Tin nhắn thoại" : `📎 ${att.name}`) : "");
+        await push.notify(repo, {
+          recipients,
+          exceptId: currentUser.id,
+          payload: { type: "message", title: `${who}${where}`, body: preview.slice(0, 160), channel, tag: `chat-${channel}`, url: `/chat?channel=${encodeURIComponent(channel)}` }
+        });
+      });
 
       return sendJson(res, 201, {
         message: {
@@ -403,6 +469,31 @@ async function handler(req, res) {
       return sendJson(res, 200, { pinned });
     }
 
+    /* ---------- WEB PUSH (notifications for messages & calls) ---------- */
+    if (pathname === "/api/push/key" && method === "GET") {
+      if (!push.available) return sendJson(res, 503, { error: "Thông báo đẩy chưa sẵn sàng." });
+      return sendJson(res, 200, { publicKey: (await push.vapidKeys(repo)).publicKey });
+    }
+    if (pathname === "/api/push/subscribe" && method === "POST") {
+      if (!currentUser) return sendJson(res, 401, { error: "Vui lòng đăng nhập." });
+      const body = await readJsonBody(req);
+      const ok = await push.saveSubscription(repo, currentUser.id, body.subscription);
+      return sendJson(res, ok ? 200 : 400, ok ? { ok: true } : { error: "Đăng ký thông báo không hợp lệ." });
+    }
+    if (pathname === "/api/push/unsubscribe" && method === "POST") {
+      const body = await readJsonBody(req);
+      await push.removeSubscription(repo, String(body.endpoint || ""));
+      return sendJson(res, 200, { ok: true });
+    }
+    if (pathname === "/api/push/test" && method === "POST") {
+      if (!currentUser) return sendJson(res, 401, { error: "Vui lòng đăng nhập." });
+      const r = await push.notify(repo, {
+        recipients: [currentUser.id],
+        payload: { type: "message", title: "6A7", body: "Thông báo đã được bật ✅", tag: "push-test", url: "/chat" }
+      });
+      return sendJson(res, 200, r);
+    }
+
     /* ---------- WEBRTC CALL SIGNALING (Public & Private DM/Group Rooms) ---------- */
     if (pathname === "/api/call/join" && method === "POST") {
       if (!currentUser) return sendJson(res, 401, { error: "Vui lòng đăng nhập để tham gia cuộc gọi." });
@@ -411,7 +502,41 @@ async function handler(req, res) {
       if (!(await repo.canAccessCallRoom(currentUser.id, roomId))) return sendJson(res, 403, { error: "Không có quyền vào phòng gọi này." });
       const peerId = String(body.peerId || "").trim().slice(0, 64);
       if (!peerId) return sendJson(res, 400, { error: "Thiếu peerId." });
+      const before = ((await repo.getCallCounts()) || {})[roomId] || 0;
       const participants = (await repo.joinCall({ roomId, peerId, userId: currentUser.id, muted: body.muted, video: body.video }));
+      if (before === 0 && !(await repo.docGet("calls", roomId))) {
+        const video = roomId === "phong-video" || Boolean(body.video);
+        const channel = callChannelOf(roomId);
+        const who = currentUser.display_name || currentUser.username;
+        const startedAt = Date.now();
+        await repo.docPut("calls", roomId, { startedAt, by: currentUser.id, video, channel });
+        const label = CALL_ROOM_LABEL[roomId] ? ` trong ${CALL_ROOM_LABEL[roomId]}` : "";
+        await Promise.resolve(
+          repo.createMessage({
+            id: `msg-call-${startedAt}-${crypto.randomBytes(2).toString("hex")}`,
+            channel,
+            authorId: currentUser.id,
+            text: `📞 ${who} đã bắt đầu cuộc gọi ${video ? "video" : "thoại"}${label}`,
+            attachment: { kind: "call", event: "start", room: roomId, video, name: "call", mime: "", size: 0, durationSec: 0 },
+            createdAt: new Date(startedAt).toISOString()
+          })
+        ).catch(() => {});
+        background(async () => {
+          await push.notify(repo, {
+            recipients: await push.channelRecipients(repo, roomId),
+            exceptId: currentUser.id,
+            payload: {
+              type: "call",
+              title: `📞 ${who} đang gọi ${video ? "video" : "thoại"}`,
+              body: roomId.startsWith("dm:") ? "Nhấn để tham gia cuộc gọi" : `${CALL_ROOM_LABEL[roomId] || "Cuộc gọi nhóm"} · nhấn để tham gia`,
+              channel,
+              room: roomId,
+              tag: `call-${roomId}`,
+              url: `/chat?channel=${encodeURIComponent(channel)}&call=${encodeURIComponent(roomId)}`
+            }
+          });
+        });
+      }
       return sendJson(res, 200, { roomId, participants });
     }
 
@@ -444,6 +569,10 @@ async function handler(req, res) {
       const roomId = String(body.channel || "phong-thoai").trim();
       const peerId = String(body.peerId || "");
       if (peerId) (await repo.leaveCall(roomId, peerId));
+      background(async () => {
+        const doc = await repo.docGet("calls", roomId);
+        if (doc) await finalizeCalls(repo, (await repo.getCallCounts()) || {}, [{ ...doc, startedAt: Math.min(Number(doc.startedAt), Date.now() - 8000) }]);
+      });
       return sendJson(res, 200, { ok: true });
     }
 

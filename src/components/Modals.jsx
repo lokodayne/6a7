@@ -186,7 +186,7 @@ export function AuthModal({ open, initialMode, onClose, onAuthSuccess }) {
       <div className="hub-modal-card" id="auth-modal-card" ref={cardRef}>
         <div className="hub-modal-head">
           <div className="hub-modal-brand">
-            <img src="/assets/logo-6a7.svg" alt="" width="36" height="36" />
+            <img src="/assets/header-avatar.jpg" alt="" width="36" height="36" />
             <div>
               <h3 id="auth-modal-title">
                 {mode === "register" ? t("auth_register_title") : t("auth_login_title")}

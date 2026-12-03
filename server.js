@@ -45,7 +45,7 @@ const STREAMABLE_MEDIA = new Set([".mp4", ".webm"]);
 /* ---------- Automatic local database backup (keeps the 7 most recent daily copies) ---------- */
 function backupDatabase() {
   /* With MongoDB, use Atlas backups or Admin → Backup (JSON) instead of copying the SQLite file */
-  if (process.env.MONGODB_URI) return;
+  if (process.env.MONGODB_URI || process.env.SUPABASE_URL) return;
   try {
     const src = path.join(DATA_DIR, "6a7.sqlite");
     if (!fs.existsSync(src)) return;

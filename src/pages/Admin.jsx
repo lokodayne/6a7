@@ -5,7 +5,7 @@ import { useToast } from "../context/ToastContext";
 import { mediaUrl, memoryThumb, useSite } from "../app/SiteDataContext";
 import { navigate, setQuery } from "../app/router";
 import { usePageMeta } from "../app/meta";
-import { apiRequest, formatBytes, getAdminToken } from "../lib/api";
+import { apiRequest, formatBytes, getAdminToken, getStoredToken } from "../lib/api";
 import { prepareImage, uploadDataUrl, v2 } from "../lib/media";
 import { Avatar, Button, EmptyState, Field, IconButton, Modal, Skeleton, formatDate, timeAgo, useConfirm } from "../ui/primitives";
 import { MemoryEditor } from "../ui/memory";
@@ -617,7 +617,7 @@ function SiteSettings() {
         <Field label={L("Mô tả (≤ 170 ký tự)", "Description (≤ 170 chars)")} id="st-d" counter={`${f.seoDescription.length}/170`}><textarea id="st-d" className="ui-input" rows={2} maxLength={170} value={f.seoDescription} onChange={set("seoDescription")} /></Field>
         <div className="ad-serp" aria-label={L("Xem trước kết quả tìm kiếm", "Search result preview")}>
           <span className="ad-serp-url">{window.location.host}</span>
-          <span className="ad-serp-title">{f.seoTitle || "6A7 Animation – THCS Vân Đồn · Lưu giữ kỷ niệm"}</span>
+          <span className="ad-serp-title">{f.seoTitle || "6A7 – THCS Vân Đồn · Lưu giữ kỷ niệm"}</span>
           <span className="ad-serp-desc">{f.seoDescription || L("Nền tảng lưu giữ kỷ niệm của tập thể lớp 6A7...", "Memory platform of Class 6A7...")}</span>
         </div>
       </div>
@@ -689,7 +689,8 @@ function Backup() {
   const download = async () => {
     setBusy(true);
     try {
-      const res = await fetch("/api/v2/admin/backup", { headers: { "X-Admin-Token": getAdminToken() } });
+      const tok = getStoredToken();
+      const res = await fetch("/api/v2/admin/backup", { headers: { ...(getAdminToken() ? { "X-Admin-Token": getAdminToken() } : {}), ...(tok ? { Authorization: `Bearer ${tok}` } : {}) } });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
       const blob = await res.blob();
       const a = document.createElement("a");
@@ -775,7 +776,7 @@ function UsersAdmin({ onOpenLegacyAdmin }) {
           <p className="ui-card-title" style={{ margin: 0 }}>🛡️ {L(`Phân quyền tài khoản (${site.members.length})`, `Account roles (${site.members.length})`)}</p>
           <Button size="sm" variant="secondary" icon="user" onClick={onOpenLegacyAdmin}>{L("Công cụ nâng cao (Chat / HTML / Reset mật khẩu)", "Advanced tools (Chat / HTML / Password reset)")}</Button>
         </div>
-        <p className="ui-muted">{L("Phân quyền: Quản trị viên (6a7 + PIN) toàn quyền · Giáo viên đăng & duyệt nội dung · Học sinh gửi kỷ niệm chờ duyệt, bình luận, lưu bút.", "Roles: Admin (6a7 + PIN) full access · Teachers publish & approve content · Students submit memories, comment and sign guestbook.")}</p>
+        <p className="ui-muted">{L("Phân quyền: Quản trị viên và Giáo viên quản lý toàn bộ (chỉ quản trị viên đổi được vai trò) · Học sinh gửi kỷ niệm chờ duyệt, bình luận, lưu bút.", "Roles: Admin and Teachers manage everything (only the admin changes roles) · Students submit memories, comment and sign the guestbook.")}</p>
         {site.members.length ? (
           <ul className="ad-list">
             {site.members.map((m) => {
@@ -793,7 +794,7 @@ function UsersAdmin({ onOpenLegacyAdmin }) {
                   </span>
                   <div className="ad-row-actions">
                     <Button size="sm" variant="ghost" loading={busyId === m.id} onClick={() => updateAccount(m, { starDelta: 1 })}>+1 ⭐</Button>
-                    {!isRootAdmin && (
+                    {!isRootAdmin && site.viewer.isAdmin && (
                       <Button size="sm" variant="soft" loading={busyId === m.id} onClick={() => updateAccount(m, { role: nextRole })}>
                         {nextRole === "teacher" ? L("Đặt làm GV", "Make Teacher") : L("Đặt làm HS", "Make Student")}
                       </Button>
@@ -817,17 +818,19 @@ export default function Admin({ route, onOpenAdmin, onOpenLegacyAdmin, onLockAdm
   const tab = route.query.tab || "overview";
   const [data, setData] = useState(null);
   const [err, setErr] = useState("");
-  const hasToken = Boolean(getAdminToken());
+  /* Admin (PIN session) or a signed-in teacher / root admin account */
+  const isStaffAccount = Boolean(site.viewer.isAdmin || site.viewer.isTeacher);
+  const hasToken = Boolean(getAdminToken()) || isStaffAccount;
   usePageMeta(L("Quản trị", "Admin"));
 
   const loadOverview = useCallback(() => {
-    if (!getAdminToken()) return;
+    if (!getAdminToken() && !isStaffAccount) return;
     v2("/admin/overview").then((r) => { setData(r); setErr(""); }).catch((e) => setErr(e.message));
-  }, []);
+  }, [isStaffAccount]);
   useEffect(() => {
     site.reload();
     loadOverview();
-  }, [adminTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [adminTick, isStaffAccount]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!hasToken || err.includes("hết hạn") || err.includes("expired")) {
     return (
@@ -859,7 +862,7 @@ export default function Admin({ route, onOpenAdmin, onOpenLegacyAdmin, onLockAdm
           <p className="ui-kicker">Admin</p>
           <h1 className="ui-h2">{L("Bảng điều khiển quản trị", "Admin dashboard")}</h1>
         </div>
-        <Button variant="ghost" icon="lock" onClick={onLockAdmin}>{L("Khóa phiên", "Lock session")}</Button>
+        {getAdminToken() && <Button variant="ghost" icon="lock" onClick={onLockAdmin}>{L("Khóa phiên", "Lock session")}</Button>}
       </header>
       {err && <div className="ui-note">⚠️ {err}</div>}
       <div className="ad-layout">

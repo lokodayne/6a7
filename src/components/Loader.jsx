@@ -17,7 +17,7 @@ export default function Loader() {
     <div id="loader" className="loader" role="status" aria-live="polite" aria-label="Đang tải trang lớp 6A7">
       <div className="loader-card">
         <div className="loader-badge" style={{ margin: "0 auto 12px" }}>
-          <img src="/assets/header-avatar.jpg" alt="Logo lớp 6A7" className="loader-logo-img" width="84" height="84" />
+          <img src="/assets/logo-6a7.svg" alt="Logo lớp 6A7" className="loader-logo-img" width="84" height="84" />
         </div>
         <p className="loader-subtitle">6A7 • THCS VÂN ĐỒN</p>
       </div>

@@ -13,7 +13,7 @@ function setMeta(selector, attr, key, value) {
 
 export function usePageMeta(title, description, image) {
   useEffect(() => {
-    const full = title ? `${title} · 6A7 Animation` : "6A7 Animation – THCS Vân Đồn";
+    const full = title ? `${title} · 6A7` : "6A7 – THCS Vân Đồn";
     document.title = full;
     if (description) {
       setMeta('meta[name="description"]', "name", "description", description);

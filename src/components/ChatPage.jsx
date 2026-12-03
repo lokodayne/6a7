@@ -159,7 +159,7 @@ const MessageList = memo(function MessageList({ messages, myId, channelKey, onRe
 });
 
 /* ---------------- Composer (own state: typing never re-renders the list) ---------------- */
-const Composer = memo(function Composer({ placeholder, onSend, onToast }) {
+const Composer = memo(function Composer({ placeholder, onSend, onToast, onTyping }) {
   const [text, setText] = useState("");
   const [att, setAtt] = useState(null);
   const [emoji, setEmoji] = useState(false);
@@ -188,9 +188,26 @@ const Composer = memo(function Composer({ placeholder, onSend, onToast }) {
     r.readAsDataURL(file);
   };
 
+  /* Tell others "đang soạn tin": at most once every 2.5 s while typing, and stop when cleared */
+  const typingRef = useRef(0);
+  const changeText = (v) => {
+    setText(v);
+    if (!onTyping) return;
+    if (!v.trim()) {
+      if (typingRef.current) onTyping(false);
+      typingRef.current = 0;
+      return;
+    }
+    if (Date.now() - typingRef.current > 2500) {
+      typingRef.current = Date.now();
+      onTyping(true);
+    }
+  };
+
   const submit = (e) => {
     e?.preventDefault();
     if (!text.trim() && !att) return;
+    typingRef.current = 0;
     onSend({ text: text.trim(), attachment: att });
     setText("");
     setAtt(null);
@@ -247,7 +264,7 @@ const Composer = memo(function Composer({ placeholder, onSend, onToast }) {
       {emoji && (
         <div className="cx-emoji-pop" role="dialog" aria-label="Chọn emoji">
           {QUICK_EMOJIS.map((em) => (
-            <button key={em} type="button" onClick={() => { setText((v) => v + em); taRef.current?.focus(); }}>{em}</button>
+            <button key={em} type="button" onClick={() => { changeText(text + em); taRef.current?.focus(); }}>{em}</button>
           ))}
         </div>
       )}
@@ -270,7 +287,7 @@ const Composer = memo(function Composer({ placeholder, onSend, onToast }) {
             value={text}
             maxLength={1500}
             placeholder={placeholder}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => changeText(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) submit(e);
             }}
@@ -292,6 +309,18 @@ const Composer = memo(function Composer({ placeholder, onSend, onToast }) {
     </div>
   );
 });
+
+/* ---------------- "Ai đó đang soạn tin…" ---------------- */
+function TypingIndicator({ names }) {
+  if (!names.length) return <div className="cx-typing" aria-hidden="true" />;
+  const who = names.length === 1 ? names[0] : names.length === 2 ? `${names[0]} và ${names[1]}` : `${names[0]} và ${names.length - 1} người khác`;
+  return (
+    <div className="cx-typing is-on" role="status" aria-live="polite">
+      <span className="cx-typing-dots" aria-hidden="true"><i /><i /><i /></span>
+      <span><strong>{who}</strong> đang soạn tin…</span>
+    </div>
+  );
+}
 
 /* ---------------- Call stage ---------------- */
 const MediaTile = memo(function MediaTile({ stream, name, color, isLocal, showVideo, muted, state, big }) {
@@ -389,6 +418,7 @@ export default function ChatPage({
   friendsData,
   groups,
   callCounts,
+  typing = [],
   onRefresh,
   onNavigate,
   onOpenAuth,
@@ -498,6 +528,10 @@ export default function ChatPage({
     if (pending.some((p) => p.serverId && ids.has(p.serverId))) setPending((p) => p.filter((x) => !(x.serverId && ids.has(x.serverId))));
   }, [messages, pending]);
 
+  const reportTyping = useCallback((on) => {
+    apiRequest("/api/chat/typing", { method: "POST", body: { channel: channelRef.current, stop: !on } }).catch(() => {});
+  }, []);
+
   const react = useCallback(
     async (messageId, emoji) => {
       try {
@@ -582,7 +616,7 @@ export default function ChatPage({
     return (
       <div className="cx-app cx-auth">
         <div className="cx-auth-card">
-          <img src="/assets/header-avatar.jpg" alt="6A7" width="72" height="72" />
+          <img src="/assets/logo-6a7.svg" alt="6A7" width="72" height="72" />
           <h1>Chat 6A7</h1>
           <p>Đăng nhập để trò chuyện cùng lớp, nhắn tin riêng, tạo nhóm và gọi thoại / video.</p>
           <div className="cx-auth-actions">
@@ -600,7 +634,7 @@ export default function ChatPage({
       {/* Rail */}
       <nav className="cx-rail" aria-label="Điều hướng chat">
         <button type="button" className={`cx-rail-btn is-logo${tab === "server" ? " is-active" : ""}`} onClick={() => { setTab("server"); setDrawer(true); }} title="Lớp 6A7">
-          <img src="/assets/header-avatar.jpg" alt="Lớp 6A7" width="44" height="44" />
+          <img src="/assets/logo-6a7.svg" alt="Lớp 6A7" width="44" height="44" />
         </button>
         <button type="button" className={`cx-rail-btn${tab === "social" ? " is-active" : ""}`} onClick={() => { setTab("social"); setDrawer(true); }} title="Bạn bè & nhóm">
           <Icon name="users" size={20} />
@@ -780,7 +814,8 @@ export default function ChatPage({
           onOpenAuthor={openAuthor}
           emptyText={search ? "Không có tin nhắn phù hợp." : `Đây là khởi đầu của ${icon}${heading}. Hãy gửi lời chào!`}
         />
-        <Composer placeholder={`Nhắn tới ${icon}${heading}`} onSend={send} onToast={toast} />
+        <TypingIndicator names={typing.map((t) => t.name)} />
+        <Composer placeholder={`Nhắn tới ${icon}${heading}`} onSend={send} onToast={toast} onTyping={reportTyping} />
       </main>
 
       {/* Members */}

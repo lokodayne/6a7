@@ -102,7 +102,6 @@ export function AuthModal({ open, initialMode, onClose, onAuthSuccess }) {
 
   const [mode, setMode] = useState(initialMode || "login");
   const [displayName, setDisplayName] = useState("");
-  const [role, setRole] = useState("student");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [feedback, setFeedback] = useState("");
@@ -136,7 +135,7 @@ export function AuthModal({ open, initialMode, onClose, onAuthSuccess }) {
       const endpoint = mode === "register" ? "/api/auth/register" : "/api/auth/login";
       const payload =
         mode === "register"
-          ? { username: username.trim(), password, displayName: displayName.trim(), role }
+          ? { username: username.trim(), password, displayName: displayName.trim() }
           : { username: username.trim(), password };
       const data = await apiRequest(endpoint, { method: "POST", body: payload, token: "" });
       setStoredToken(data.token);
@@ -187,7 +186,7 @@ export function AuthModal({ open, initialMode, onClose, onAuthSuccess }) {
       <div className="hub-modal-card" id="auth-modal-card" ref={cardRef}>
         <div className="hub-modal-head">
           <div className="hub-modal-brand">
-            <img src="/assets/header-avatar.jpg" alt="" width="36" height="36" />
+            <img src="/assets/logo-6a7.svg" alt="" width="36" height="36" />
             <div>
               <h3 id="auth-modal-title">
                 {mode === "register" ? t("auth_register_title") : t("auth_login_title")}
@@ -234,13 +233,6 @@ export function AuthModal({ open, initialMode, onClose, onAuthSuccess }) {
                   placeholder={t("auth_display_ph")}
                   maxLength={32}
                 />
-              </label>
-              <label className="field-group">
-                <span className="field-label">Vai trò (Học sinh / Giáo viên)</span>
-                <select className="dash-select" value={role} onChange={(e) => setRole(e.target.value)}>
-                  <option value="student">🎒 Học sinh</option>
-                  <option value="teacher">👩‍🏫 Giáo viên</option>
-                </select>
               </label>
             </>
           )}
@@ -342,7 +334,7 @@ export function DiscordProfileModal({
         pronouns: target.pronouns || "",
         customStatus: target.customStatus || "",
         bio: target.bio || "",
-        presence: target.presence || "online"
+        presence: target.presenceSetting || target.presence || "online"
       });
     }
   }, [target]);

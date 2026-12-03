@@ -1,12 +1,13 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "./context/I18nContext";
 import { useToast } from "./context/ToastContext";
-import { apiRequest, getAdminToken, setAdminToken, setStoredToken } from "./lib/api";
+import { apiRequest, getAdminToken, getStoredToken, setAdminToken, setStoredToken } from "./lib/api";
 import SecurityShield from "./components/SecurityShield";
 import { AuthModal, DiscordProfileModal } from "./components/Modals";
 import { AdminDashboardModal, AdminGateModal } from "./components/AdminModals";
 import { ProjectViewerModal } from "./components/ProjectsHub";
 import PwaBanner from "./components/PwaBanner";
+import PwaGate from "./components/PwaGate";
 import { installLinkInterceptor, navigate, useRoute } from "./app/router";
 import { usePrefs } from "./app/PrefsContext";
 import { SiteDataProvider, useSite } from "./app/SiteDataContext";
@@ -82,7 +83,7 @@ function IntroLoader() {
     <div className={`intro${phase === "leaving" ? " is-leaving" : ""}`} role="status" aria-label="Đang tải 6A7">
       <div className="intro-core">
         <span className="intro-ring" />
-        <img src="/assets/header-avatar.jpg" alt="" width="88" height="88" />
+        <img src="/assets/logo-6a7.svg" alt="" width="88" height="88" />
       </div>
       <p className="intro-word"><span>6</span><span>A</span><span>7</span></p>
       <span className="intro-bar"><i /></span>
@@ -231,6 +232,7 @@ export default function App() {
   const [projects, setProjects] = useState([]);
   const [classroomItems, setClassroomItems] = useState([]);
   const [callCounts, setCallCounts] = useState({});
+  const [typing, setTyping] = useState([]);
 
   const [authModal, setAuthModal] = useState({ open: false, mode: "login" });
   const [profileTarget, setProfileTarget] = useState(null);
@@ -287,6 +289,7 @@ export default function App() {
       setIfChanged("friends", data.friends || { friends: [], incoming: [], outgoing: [] }, setFriendsData);
       setIfChanged("groups", data.groups || [], setGroups);
       setIfChanged("callCounts", data.callCounts || {}, setCallCounts);
+      setIfChanged("typing", data.typing || [], setTyping);
     } catch {
     } finally {
       syncInFlight.current = false;
@@ -321,6 +324,29 @@ export default function App() {
     };
   }, [route.section, user, activeChannel, fetchBootstrap, syncChat]);
 
+  /* Real online status: heartbeat while the site is open and visible; offline on close */
+  useEffect(() => {
+    if (!user) return undefined;
+    const beat = () => {
+      if (!document.hidden) apiRequest("/api/presence", { method: "POST" }).catch(() => {});
+    };
+    beat();
+    const id = window.setInterval(beat, 45000);
+    const onVis = () => !document.hidden && beat();
+    const onHide = () => {
+      const token = getStoredToken();
+      if (!token) return;
+      fetch("/api/presence?off=1", { method: "POST", keepalive: true, headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
+    };
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("pagehide", onHide);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("pagehide", onHide);
+    };
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   /* /dashboard requires an account */
   useEffect(() => {
     if (authReady && route.section === "dashboard" && !user) {
@@ -347,9 +373,10 @@ export default function App() {
   }, [route.section, fetchBootstrap, showToast, L]);
 
   const handleOpenAdmin = useCallback(() => {
-    if (getAdminToken()) navigate("/admin");
+    /* Teachers and the root admin account go straight in; others need account + PIN */
+    if (getAdminToken() || user?.role === "teacher" || user?.isAdmin) navigate("/admin");
     else setAdminGateOpen(true);
-  }, []);
+  }, [user]);
 
   const handleAdminUnlocked = useCallback(
     (_adminTok, adminUser) => {
@@ -386,6 +413,7 @@ export default function App() {
           friendsData={friendsData}
           groups={groups}
           callCounts={callCounts}
+          typing={typing}
           onRefresh={refreshChat}
           onNavigate={navigate}
           onOpenAuth={openAuth}
@@ -466,7 +494,8 @@ export default function App() {
           <ProjectViewerModal projectId={viewerProjectId} currentUser={user} onClose={() => setViewerProjectId("")} onChanged={() => fetchBootstrap(activeChannel)} />
           <AdminGateModal open={adminGateOpen} currentUser={user} onClose={() => setAdminGateOpen(false)} onUnlocked={handleAdminUnlocked} />
           <AdminDashboardModal open={adminDashOpen} onClose={() => setAdminDashOpen(false)} onLock={handleLockAdmin} onDataChanged={() => fetchBootstrap(activeChannel)} />
-          {route.section !== "chat" && <PwaBanner />}
+          {route.section !== "chat" && !user && <PwaBanner />}
+          <PwaGate user={user} onLogout={handleLogout} />
         </LightboxProvider>
       </ConfirmProvider>
     </SiteDataProvider>

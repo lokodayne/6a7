@@ -181,12 +181,12 @@ export function Header({ user, onOpenAuth, onOpenProfile, onLogout, onOpenSearch
     <>
       <header className="sh-header">
         <div className="sh-bar">
-          <a href="/" className="sh-brand" ref={brandRef} aria-label="6A7 Animation – Trang chủ">
+          <a href="/" className="sh-brand" ref={brandRef} aria-label="6A7 – Trang chủ">
             <span className="sh-brand-mark">
-              <img src="/assets/header-avatar.jpg" alt="" width="36" height="36" />
+              <img src="/assets/logo-6a7.svg" alt="" width="36" height="36" />
             </span>
             <span className="sh-brand-text">
-              <strong>6A7 Animation</strong>
+              <strong>6A7</strong>
               <small>THCS Vân Đồn · Q.4</small>
             </span>
           </a>
@@ -268,7 +268,7 @@ export function Footer({ onOpenAdmin }) {
     <footer className="sh-footer">
       <div className="ui-container sh-footer-grid">
         <div className="sh-footer-brand">
-          <p className="sh-footer-title">6A7 ANIMATION – THCS VÂN ĐỒN</p>
+          <p className="sh-footer-title">6A7 – THCS VÂN ĐỒN</p>
           <p className="sh-footer-quote">“Memories never fade.”</p>
           <p className="sh-footer-meta">{site.settings.motto || L("Quận 4, TP. Hồ Chí Minh", "District 4, Ho Chi Minh City")}</p>
           <a className="sh-source" href="https://github.com/lokodayne/6a7" target="_blank" rel="noopener noreferrer" data-native>
@@ -303,7 +303,7 @@ export function Footer({ onOpenAdmin }) {
         </div>
       </div>
       <div className="ui-container sh-footer-bottom">
-        <span>© {new Date().getFullYear()} 6A7 Animation · {L("Lưu giữ bằng cả trái tim", "Kept with all our hearts")}</span>
+        <span>© {new Date().getFullYear()} 6A7 · {L("Lưu giữ bằng cả trái tim", "Kept with all our hearts")}</span>
         <button type="button" className="sh-admin-btn" onClick={onOpenAdmin}>
           <Icon name="lock" size={12} /> Admin
         </button>

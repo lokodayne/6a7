@@ -129,7 +129,7 @@ export default function About() {
         subtitle={s.motto || t("about_quote")}
         art={
           <TiltCard className="ab-emblem" max={10}>
-            <img src="/assets/header-avatar.jpg" alt={L("Biểu tượng lớp 6A7", "Class 6A7 emblem")} width="420" height="420" />
+            <img src="/assets/logo-6a7.svg" alt={L("Biểu tượng lớp 6A7", "Class 6A7 emblem")} width="420" height="420" />
             <span className="ab-emblem-ring" aria-hidden="true" />
           </TiltCard>
         }

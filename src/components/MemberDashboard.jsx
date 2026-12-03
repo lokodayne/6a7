@@ -45,7 +45,7 @@ export default function MemberDashboard({
     pronouns: user.pronouns || "",
     customStatus: user.customStatus || "",
     bio: user.bio || "",
-    presence: user.presence || "online",
+    presence: user.presenceSetting || user.presence || "online",
     role: user.role || "student"
   });
   const [savingProfile, setSavingProfile] = useState(false);
@@ -56,7 +56,7 @@ export default function MemberDashboard({
       pronouns: user.pronouns || "",
       customStatus: user.customStatus || "",
       bio: user.bio || "",
-      presence: user.presence || "online",
+      presence: user.presenceSetting || user.presence || "online",
       role: user.role || "student"
     });
   }, [user]);
@@ -106,7 +106,7 @@ export default function MemberDashboard({
         <aside id="dash-sidebar" className={`dash-sidebar${mobileMenuOpen ? " is-open" : ""}`}>
           <div className="dash-brand">
             <span className="brand-avatar-wrap">
-              <img src="/assets/header-avatar.jpg" alt="6A7" className="brand-avatar" width="868" height="865" />
+              <img src="/assets/logo-6a7.svg" alt="6A7" className="brand-avatar" width="868" height="865" />
             </span>
             <div className="dash-brand-text">
               <strong>6A7 Portal</strong>
@@ -287,13 +287,10 @@ export default function MemberDashboard({
                       <span className="field-label">{t("prof_ph_display")}</span>
                       <input type="text" value={profileForm.displayName} onChange={(e) => setProfileForm((f) => ({ ...f, displayName: e.target.value }))} maxLength={32} />
                     </label>
-                    <label className="field-group">
+                    <div className="field-group">
                       <span className="field-label">Vai trò trong lớp</span>
-                      <select className="dash-select" value={profileForm.role} onChange={(e) => setProfileForm((f) => ({ ...f, role: e.target.value }))}>
-                        <option value="student">Học sinh</option>
-                        <option value="teacher">Giáo viên</option>
-                      </select>
-                    </label>
+                      <p className="dash-role-readonly">{user.role === "teacher" ? "👩‍🏫 Giáo viên" : "🎒 Học sinh"} <small>(chỉ quản trị viên thay đổi được)</small></p>
+                    </div>
                     <label className="field-group">
                       <span className="field-label">{t("prof_ph_pronouns")}</span>
                       <input type="text" value={profileForm.pronouns} onChange={(e) => setProfileForm((f) => ({ ...f, pronouns: e.target.value }))} maxLength={24} />

@@ -95,6 +95,19 @@ async function handler(req, res) {
     (await repo.pruneStaleCalls());
     const currentUser = await getAuthUser(req, repo, secret);
 
+    /* ---------- Real online status (heartbeat) ---------- */
+    if (pathname === "/api/presence" && method === "POST") {
+      if (!currentUser) return sendJson(res, 200, { ok: false });
+      const off = parsedUrl.searchParams.get("off") === "1";
+      await repo.touchUser(currentUser.id, off ? 0 : Date.now());
+      return sendJson(res, 200, { ok: true });
+    }
+    /* Any signed-in request counts as activity; written at most every 25 s */
+    if (currentUser && Date.now() - (Number(currentUser.last_seen) || 0) > 25000) {
+      currentUser.last_seen = Date.now();
+      Promise.resolve().then(() => repo.touchUser(currentUser.id)).catch(() => {});
+    }
+
     /* ---------- v2 Memory Platform API ---------- */
     if (pathname === "/api/v2" || pathname.startsWith("/api/v2/")) {
       return await v2.handleV2({ req, res, pathname, method, parsedUrl, repo, secret, currentUser, readJsonBody, sendJson });
@@ -113,7 +126,8 @@ async function handler(req, res) {
       const rawUser = String(body.username || "").trim();
       const password = String(body.password || "");
       const displayName = String(body.displayName || rawUser).trim().slice(0, 32) || rawUser;
-      const role = body.role === "teacher" ? "teacher" : "student";
+      /* Sign-up always creates a student; only the admin can grant the teacher role */
+      const role = "student";
 
       if (!/^[a-zA-Z0-9_.-]{3,24}$/.test(rawUser)) {
         return sendJson(res, 400, { error: "Username dài 3–24 ký tự, chỉ gồm chữ, số, _, ., -." });
@@ -184,7 +198,7 @@ async function handler(req, res) {
         customStatus: typeof body.customStatus === "string" ? body.customStatus.trim().slice(0, 60) : currentUser.custom_status,
         bio: typeof body.bio === "string" ? body.bio.trim().slice(0, 160) : currentUser.bio,
         presence: ["online", "idle", "dnd", "invisible"].includes(body.presence) ? body.presence : currentUser.presence,
-        role: body.role === "teacher" || body.role === "student" ? body.role : undefined
+        role: undefined /* users cannot change their own role; admin only */
       }));
       return sendJson(res, 200, { user: dbLib.formatUserRow(updated) });
     }
@@ -214,14 +228,31 @@ async function handler(req, res) {
       const reqCh = parsedUrl.searchParams.get("channel") || "sanh-chung";
       const uid = currentUser ? currentUser.id : null;
       const activeChannel = (await repo.canAccessChannel(uid, reqCh)) ? reqCh : "sanh-chung";
-      const [messages, members, friends, groups, callCounts] = await Promise.all([
+      const [messages, members, friends, groups, callCounts, typingDocs] = await Promise.all([
         repo.listMessages(activeChannel, 100),
         repo.listUsers(),
         uid ? repo.getFriendshipsForUser(uid) : { friends: [], incoming: [], outgoing: [] },
         uid ? repo.listGroupsForUser(uid) : [],
-        repo.getCallCounts()
+        repo.getCallCounts(),
+        repo.docList("typing")
       ]);
-      return sendJson(res, 200, { activeChannel, messages: lightMessages(messages), members, friends, groups, callCounts });
+      const now = Date.now();
+      const typing = typingDocs
+        .filter((t) => t.channel === activeChannel && now - Number(t.at) < 6000 && t.userId !== uid)
+        .map((t) => ({ userId: t.userId, name: t.name }));
+      return sendJson(res, 200, { activeChannel, messages: lightMessages(messages), members, friends, groups, callCounts, typing });
+    }
+
+    /* ---------- "Ai đó đang soạn tin": short-lived typing records ---------- */
+    if (pathname === "/api/chat/typing" && method === "POST") {
+      if (!currentUser) return sendJson(res, 401, { error: "Chưa đăng nhập." });
+      const body = await readJsonBody(req);
+      const channel = String(body.channel || "").trim().slice(0, 80);
+      if (!channel || !(await repo.canAccessChannel(currentUser.id, channel))) return sendJson(res, 403, { error: "Không có quyền." });
+      const id = `${channel}|${currentUser.id}`;
+      if (body.stop) await repo.docDelete("typing", id);
+      else await repo.docPut("typing", id, { channel, userId: currentUser.id, name: currentUser.display_name || currentUser.username, at: Date.now() });
+      return sendJson(res, 200, { ok: true });
     }
 
     /* ---------- CHAT ATTACHMENTS served as binary (cacheable) ---------- */
@@ -334,6 +365,7 @@ async function handler(req, res) {
       const id = `msg-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`;
       const now = new Date().toISOString();
       (await repo.createMessage({ id, channel, authorId: currentUser.id, text, attachment: att, createdAt: now }));
+      Promise.resolve().then(() => repo.docDelete("typing", `${channel}|${currentUser.id}`)).catch(() => {});
 
       return sendJson(res, 201, {
         message: {
@@ -645,7 +677,12 @@ async function handler(req, res) {
 
     if (pathname.startsWith("/api/admin/")) {
       const adminSession = dbLib.verifyAdminToken(String(req.headers["x-admin-token"] || "").trim(), secret);
-      if (!adminSession) return sendJson(res, 401, { error: "Phiên quản trị không hợp lệ hoặc đã hết hạn." });
+      /* Teachers (GVCN) manage everything too, except the root admin account */
+      const isRootAdminUser = Boolean(currentUser && String(currentUser.username || "").toLowerCase() === dbLib.ADMIN_USERNAME);
+      const isTeacherUser = Boolean(currentUser && currentUser.role === "teacher");
+      if (!adminSession && !isRootAdminUser && !isTeacherUser) {
+        return sendJson(res, 401, { error: "Chỉ quản trị viên hoặc giáo viên mới có quyền này." });
+      }
 
       if (pathname === "/api/admin/dashboard" && method === "GET") {
         const users = (await repo.listUsers());
@@ -684,7 +721,7 @@ async function handler(req, res) {
           displayName,
           avatarColor: dbLib.getAvatarColor(rawUser),
           badges: ["6A7"],
-          role: body.role === "teacher" ? "teacher" : "student",
+          role: "student" /* new accounts are students; promote with "Đặt làm GV" */,
           salt,
           passwordHash: hash,
           createdAt: new Date().toISOString()
@@ -696,6 +733,9 @@ async function handler(req, res) {
         const body = await readJsonBody(req);
         const target = (await repo.getUserById(String(body.id || "").trim()));
         if (!target) return sendJson(res, 404, { error: "Không tìm thấy người dùng." });
+        if (String(target.username || "").toLowerCase() === dbLib.ADMIN_USERNAME && !adminSession && !isRootAdminUser) {
+          return sendJson(res, 403, { error: "Chỉ quản trị viên mới sửa được tài khoản quản trị gốc." });
+        }
         const displayName = typeof body.displayName === "string" && body.displayName.trim() ? body.displayName.trim().slice(0, 32) : target.display_name;
         let badges = dbLib.formatUserRow(target).badges;
         if (typeof body.badges === "string") {

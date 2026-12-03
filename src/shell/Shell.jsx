@@ -271,6 +271,10 @@ export function Footer({ onOpenAdmin }) {
           <p className="sh-footer-title">6A7 ANIMATION – THCS VÂN ĐỒN</p>
           <p className="sh-footer-quote">“Memories never fade.”</p>
           <p className="sh-footer-meta">{site.settings.motto || L("Quận 4, TP. Hồ Chí Minh", "District 4, Ho Chi Minh City")}</p>
+          <a className="sh-source" href="https://github.com/lokodayne/6a7" target="_blank" rel="noopener noreferrer" data-native>
+            <Icon name="github" size={18} />
+            <span>{L("Bấm vào để xem mã nguồn mở", "Click to view the open source code")}</span>
+          </a>
         </div>
         <div>
           <p className="sh-footer-h">{L("Khám phá", "Explore")}</p>

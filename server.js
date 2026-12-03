@@ -4,6 +4,12 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
+
+try {
+  const envFile = path.join(__dirname, ".env");
+  if (fs.existsSync(envFile) && process.loadEnvFile) process.loadEnvFile(envFile);
+} catch {}
+
 const apiHandler = require("./api/hub");
 const renderHandler = require("./api/render");
 const { isSpaPath } = require("./lib/routes");
@@ -79,7 +85,9 @@ function send(req, res, status, contentType, body, ext) {
   res.statusCode = status;
   res.setHeader("Content-Type", contentType);
   res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "SAMEORIGIN");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Permissions-Policy", "camera=(self), microphone=(self), geolocation=()");
   const accepts = String(req.headers["accept-encoding"] || "");
   if (COMPRESSIBLE.has(ext) && body.length > 1024 && accepts.includes("gzip")) {
     res.setHeader("Content-Encoding", "gzip");

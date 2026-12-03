@@ -420,6 +420,7 @@ export const BUILTIN_MEMORIES = [
     builtin: true,
     kind: "video",
     src: "/assets/album-6a7/video-ky-niem-1.mp4",
+    thumb: "/assets/album-6a7/thumbs/video-ky-niem-1.jpg",
     title: "Video kỷ niệm 6A7 – Tập 1",
     titleEn: "6A7 Memory Video – Clip 1",
     caption: "Thước phim kỷ niệm chân thực từ album lớp 6A7.",
@@ -438,6 +439,7 @@ export const BUILTIN_MEMORIES = [
     builtin: true,
     kind: "video",
     src: "/assets/album-6a7/video-ky-niem-2.mp4",
+    thumb: "/assets/album-6a7/thumbs/video-ky-niem-2.jpg",
     title: "Video kỷ niệm 6A7 – Tập 2",
     titleEn: "6A7 Memory Video – Clip 2",
     caption: "Những khoảnh khắc vui nhộn được ghi lại của tập thể 6A7.",
@@ -456,6 +458,7 @@ export const BUILTIN_MEMORIES = [
     builtin: true,
     kind: "video",
     src: "/assets/album-6a7/video-ky-niem-3.mp4",
+    thumb: "/assets/album-6a7/thumbs/video-ky-niem-3.jpg",
     title: "Video kỷ niệm 6A7 – Tập 3",
     titleEn: "6A7 Memory Video – Clip 3",
     caption: "Thước phim đáng nhớ cùng thầy cô và các bạn lớp 6A7.",
@@ -464,8 +467,8 @@ export const BUILTIN_MEMORIES = [
     albumIds: ["alb-lop-hoc"],
     takenAt: "2026-11-20",
     tags: ["video", "kỷ niệm"],
-    width: 1280,
-    height: 720,
+    width: 720,
+    height: 1280,
     status: "published",
     reactions: {}
   }
@@ -473,6 +476,8 @@ export const BUILTIN_MEMORIES = [
 
 export const mediaUrl = (id) => (id ? `/api/v2/media/${encodeURIComponent(id)}` : "");
 export const memorySrc = (m) => (m ? m.src || mediaUrl(m.mediaId) || (m.youtubeId ? `https://i.ytimg.com/vi/${m.youtubeId}/hqdefault.jpg` : "") : "");
+/* An image URL that is always safe for <img>: never returns a video file */
+export const memoryImage = (m) => (m ? memoryThumb(m) || (m.kind === "video" ? "" : memorySrc(m)) : "");
 export const memoryThumb = (m) => (m ? m.thumb || (m.thumbId ? mediaUrl(m.thumbId) : m.kind === "video" ? "" : memorySrc(m)) : "");
 
 /* Academic year in Vietnam runs September → August */

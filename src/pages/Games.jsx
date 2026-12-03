@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useMemo, useState } from "react";
 import { useI18n } from "../context/I18nContext";
 import { useToast } from "../context/ToastContext";
-import { memorySrc, memoryThumb, useSite } from "../app/SiteDataContext";
+import { memorySrc, memoryImage, memoryThumb, useSite } from "../app/SiteDataContext";
 import { BADGES, activity, challengeProgress, todaysChallenges, useActivity } from "../app/activity";
 import { navigate } from "../app/router";
 import { usePageMeta } from "../app/meta";
@@ -46,12 +46,12 @@ function buildMemoryQuiz(memories, L, lang) {
   const qs = [];
   imgs.forEach((m) => {
     const others = shuffle(imgs.filter((x) => x.id !== m.id && memTitle(x, lang) !== memTitle(m, lang))).slice(0, 3);
-    if (others.length === 3) qs.push({ q: L("Bức ảnh này tên là gì?", "What is this photo called?"), img: memoryThumb(m) || memorySrc(m), options: shuffle([m, ...others]).map((x) => ({ id: x.id, label: memTitle(x, lang) })), answer: m.id });
+    if (others.length === 3) qs.push({ q: L("Bức ảnh này tên là gì?", "What is this photo called?"), img: memoryImage(m), options: shuffle([m, ...others]).map((x) => ({ id: x.id, label: memTitle(x, lang) })), answer: m.id });
     if (m.takenAt) {
       const dated = shuffle(imgs.filter((x) => x.takenAt && x.takenAt.slice(0, 7) !== m.takenAt.slice(0, 7))).slice(0, 3);
       if (dated.length === 3) {
         const fmt = (x) => formatDate(x.takenAt, lang, { month: "long", year: "numeric" });
-        qs.push({ q: L("Khoảnh khắc này diễn ra khi nào?", "When did this moment happen?"), img: memoryThumb(m) || memorySrc(m), options: shuffle([m, ...dated]).map((x) => ({ id: x.id, label: fmt(x) })), answer: m.id });
+        qs.push({ q: L("Khoảnh khắc này diễn ra khi nào?", "When did this moment happen?"), img: memoryImage(m), options: shuffle([m, ...dated]).map((x) => ({ id: x.id, label: fmt(x) })), answer: m.id });
       }
     }
   });
@@ -339,7 +339,7 @@ function RandomMemoryPicker() {
     <div className="ui-card gm-rand">
       <h3 className="ui-h3">🎲 {L("Bốc thăm kỷ niệm", "Memory lucky draw")}</h3>
       <button type="button" className={`gm-rand-face${spin ? " is-spinning" : ""}`} onClick={() => m && !spin && lb.open([m])} aria-label={m ? memTitle(m, lang) : L("Chưa bốc", "Not drawn yet")}>
-        {m ? <img src={memoryThumb(m) || memorySrc(m)} alt="" /> : <span>?</span>}
+        {m ? <img src={memoryImage(m)} alt="" /> : <span>?</span>}
       </button>
       {m && !spin && <p><strong>{memTitle(m, lang)}</strong></p>}
       <Button icon="sparkles" onClick={go} loading={spin} disabled={!site.published.length}>{L("Bốc thăm", "Draw")}</Button>

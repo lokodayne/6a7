@@ -7,7 +7,7 @@
      node scripts/migrate-sqlite-to-mongo.js [path/to/file.sqlite] [--wipe]
 
    - Reads MONGODB_URI (and optional MONGODB_DB, default "6a7") from the environment or .env.
-   - Default source: data/backups/6a7-2026-12-02.sqlite
+   - Default source: data/6a7.sqlite (falls back to latest file in data/backups if missing)
    - Safe to re-run: every row is upserted by its id, so nothing is duplicated.
    - --wipe empties the target collections first (use when you want MongoDB to match
      the SQLite file exactly, discarding anything written to MongoDB since).
@@ -18,12 +18,23 @@ const path = require("path");
 
 const ROOT = path.resolve(__dirname, "..");
 try {
-  if (fs.existsSync(path.join(ROOT, ".env"))) process.loadEnvFile(path.join(ROOT, ".env"));
+  if (fs.existsSync(path.join(ROOT, ".env")) && process.loadEnvFile) process.loadEnvFile(path.join(ROOT, ".env"));
 } catch {}
+
+function defaultSqlitePath() {
+  const primary = path.join(ROOT, "data", "6a7.sqlite");
+  if (fs.existsSync(primary)) return primary;
+  const backupDir = path.join(ROOT, "data", "backups");
+  if (fs.existsSync(backupDir)) {
+    const backups = fs.readdirSync(backupDir).filter((f) => f.endsWith(".sqlite")).sort();
+    if (backups.length) return path.join(backupDir, backups[backups.length - 1]);
+  }
+  return primary;
+}
 
 const args = process.argv.slice(2);
 const wipe = args.includes("--wipe");
-const source = path.resolve(args.find((a) => !a.startsWith("--")) || path.join(ROOT, "data", "backups", "6a7-2026-12-02.sqlite"));
+const source = path.resolve(args.find((a) => !a.startsWith("--")) || defaultSqlitePath());
 
 const parse = (raw, fallback) => {
   try {

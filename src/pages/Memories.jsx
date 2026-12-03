@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import Icon from "../components/Icons";
 import { useI18n } from "../context/I18nContext";
 import { useToast } from "../context/ToastContext";
-import { academicYearOf, mediaUrl, memorySrc, memoryThumb, useSite } from "../app/SiteDataContext";
+import { academicYearOf, mediaUrl, memorySrc, memoryImage, memoryThumb, useSite } from "../app/SiteDataContext";
 import { activity, useActivity } from "../app/activity";
 import { navigate, setQuery } from "../app/router";
 import { usePageMeta } from "../app/meta";
@@ -39,7 +39,7 @@ function FloatingWall({ items }) {
           >
             <button type="button" className="mm-float-hit" onClick={() => lb.open(shown, i)} aria-label={`${L("Xem", "View")}: ${memTitle(m, lang)}`}>
               <span className="mm-float-img">
-                <img src={memoryThumb(m) || memorySrc(m)} alt={memTitle(m, lang)} loading="lazy" decoding="async" />
+                <img src={memoryImage(m)} alt={memTitle(m, lang)} loading="lazy" decoding="async" />
                 {(m.kind === "video" || m.kind === "youtube") && (
                   <span className="mem-play" aria-hidden="true"><Icon name="play" size={16} filled /></span>
                 )}
@@ -81,7 +81,7 @@ export function PhotoWall({ items }) {
               aria-label={memTitle(m, lang)}
               tabIndex={-1}
             >
-              <img src={memoryThumb(m) || memorySrc(m)} alt="" loading="lazy" draggable="false" />
+              <img src={memoryImage(m)} alt="" loading="lazy" draggable="false" />
               <span>{memTitle(m, lang)}</span>
             </button>
           ))}

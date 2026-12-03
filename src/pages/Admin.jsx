@@ -832,6 +832,7 @@ export default function Admin({ route, onOpenAdmin, onOpenLegacyAdmin, onLockAdm
   if (!hasToken || err.includes("hết hạn") || err.includes("expired")) {
     return (
       <div className="ui-container pg-pad">
+        <h1 className="sr-only">{L("Quản trị", "Admin")}</h1>
         <EmptyState icon="🔐" title={L("Khu vực quản trị", "Admin area")} text={L("Xác thực bằng tài khoản quản trị và mã PIN để tiếp tục.", "Verify with the admin account and PIN to continue.")} action={<Button icon="lock" onClick={onOpenAdmin}>{L("Mở khóa quản trị", "Unlock admin")}</Button>} />
       </div>
     );

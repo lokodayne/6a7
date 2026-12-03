@@ -4,6 +4,11 @@ import { createRequire } from "node:module";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
+try {
+  const envFile = path.resolve(process.cwd(), ".env");
+  if (fs.existsSync(envFile) && process.loadEnvFile) process.loadEnvFile(envFile);
+} catch {}
+
 const require = createRequire(import.meta.url);
 const hubHandler = require("./api/hub.js");
 const renderHandler = require("./api/render.js");

@@ -14,8 +14,11 @@ let revealInstalled = false;
 export function installRevealEngine() {
   if (revealInstalled) return;
   revealInstalled = true;
+  /* The revealed state lives in a data attribute: React never touches attributes it did not
+     render, so a re-render that changes className can no longer hide a revealed element. */
   const show = (el) => {
-    el.classList.add("is-in", "is-visible");
+    el.setAttribute("data-in", "");
+    el.classList.add("is-in");
   };
   if (!("IntersectionObserver" in window)) {
     document.querySelectorAll("[data-reveal]").forEach(show);
@@ -32,7 +35,7 @@ export function installRevealEngine() {
     { threshold: 0.02, rootMargin: "0px 0px 40px 0px" }
   );
   const scan = (root) => {
-    const nodes = root.querySelectorAll ? root.querySelectorAll("[data-reveal]:not(.is-in):not([data-rv-bound])") : [];
+    const nodes = root.querySelectorAll ? root.querySelectorAll("[data-reveal]:not([data-in]):not([data-rv-bound])") : [];
     nodes.forEach((el) => {
       el.setAttribute("data-rv-bound", "");
       if (document.documentElement.classList.contains("reduce-motion")) show(el);
@@ -40,6 +43,41 @@ export function installRevealEngine() {
     });
   };
   scan(document);
+  /* Safety net: fast scrolling, anchor jumps or layout shifts can move an element past the
+     viewport without an intersection event. Anything at or above the bottom of the screen
+     is always revealed, so content you've scrolled past can never stay invisible. */
+  let sweepQueued = false;
+  const sweep = () => {
+    sweepQueued = false;
+    const limit = window.innerHeight + 40;
+    document.querySelectorAll("[data-reveal][data-rv-bound]:not([data-in])").forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.top < limit && (r.width > 0 || r.height > 0) && r.left < window.innerWidth + 40) {
+        show(el);
+        io.unobserve(el);
+      }
+    });
+  };
+  const queueSweep = () => {
+    if (sweepQueued) return;
+    sweepQueued = true;
+    window.setTimeout(() => requestAnimationFrame(sweep), 120);
+  };
+  window.addEventListener("scroll", queueSweep, { passive: true });
+  window.addEventListener("resize", queueSweep, { passive: true });
+  window.addEventListener("load", queueSweep);
+
+  /* Turning on reduced motion / lite mode reveals everything permanently, so switching
+     back to full motion can never hide content that was already on screen. */
+  new MutationObserver(() => {
+    const c = document.documentElement.classList;
+    if (c.contains("reduce-motion") || c.contains("fx-lite")) {
+      document.querySelectorAll("[data-reveal]:not([data-in])").forEach((el) => {
+        show(el);
+        io.unobserve(el);
+      });
+    }
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
   new MutationObserver((muts) => {
     for (const m of muts) for (const n of m.addedNodes) if (n.nodeType === 1) {
       if (n.matches && n.matches("[data-reveal]") && !n.hasAttribute("data-rv-bound")) scan(n.parentNode || document);

@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { createPortal } from "react-dom";
 import Icon from "../components/Icons";
 import { useI18n } from "../context/I18nContext";
-import { memorySrc, memoryThumb, mediaUrl } from "../app/SiteDataContext";
+import { memorySrc, memoryImage, memoryThumb, mediaUrl } from "../app/SiteDataContext";
 import { activity } from "../app/activity";
 import { navigate } from "../app/router";
 import { v2 } from "../lib/media";
@@ -154,7 +154,7 @@ function Lightbox({ items, index: startIndex, autoplay, onClose }) {
 
   return createPortal(
     <div className="lb-root" ref={rootRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title}>
-      <div className="lb-backdrop" style={{ backgroundImage: `url(${memoryThumb(item) || memorySrc(item)})` }} />
+      <div className="lb-backdrop" style={{ backgroundImage: `url(${memoryImage(item)})` }} />
       <div className="lb-top">
         <span className="lb-count">
           {index + 1} / {count}

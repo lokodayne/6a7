@@ -312,13 +312,13 @@ html[data-theme="dark"] .ui-avatar { color: #0b1b33; }
 [data-reveal="blur"] { transform: none; filter: blur(10px); }
 [data-reveal="clip"] { transform: none; opacity: 1; clip-path: inset(12% 12% 12% 12% round 28px); transition: clip-path 1200ms var(--ease) var(--d, 0ms); }
 [data-reveal="split"] { opacity: 1; transform: none; }
-[data-reveal].is-in { opacity: 1; transform: none; filter: none; }
-[data-reveal].is-in.ui-tilt { transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); }
-[data-reveal].is-in[data-perspective] { transform: perspective(1100px) rotateX(var(--persp-rx, 0deg)) scale(var(--persp-s, 1)); }
-[data-reveal="clip"].is-in { clip-path: inset(0 0 0 0 round 0px); }
+[data-reveal][data-in] { opacity: 1; transform: none; filter: none; }
+[data-reveal][data-in].ui-tilt { transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); }
+[data-reveal][data-in][data-perspective] { transform: perspective(1100px) rotateX(var(--persp-rx, 0deg)) scale(var(--persp-s, 1)); }
+[data-reveal="clip"][data-in] { clip-path: inset(0 0 0 0 round 0px); }
 .ui-split-w { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: 0.08em; margin-bottom: -0.08em; }
 .ui-split-w > span { display: inline-block; transform: translate3d(0, 105%, 0) rotate(4deg); transition: transform 1000ms var(--spring-soft); }
-.ui-split.is-in .ui-split-w > span { transform: none; }
+.ui-split[data-in] .ui-split-w > span { transform: none; }
 
 /* ---------- Header ---------- */
 .sh-header { position: fixed; inset: 0 0 auto; z-index: 900; height: var(--header-h); display: flex; align-items: center; transition: background 300ms, box-shadow 300ms, height 400ms var(--ease); }
@@ -669,3 +669,7 @@ html.fx-lite .ui-tilt { transform: none; }
   .pg-main { padding-top: 0; }
   [data-reveal] { opacity: 1 !important; transform: none !important; }
 }
+
+/* Footer: open-source link (shown on every page) */
+.sh-source { display: inline-flex; align-items: center; gap: 8px; margin-top: 14px; padding: 9px 14px; border-radius: 999px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-2); color: var(--ink); font-size: 0.88rem; font-weight: 650; text-decoration: none; transition: box-shadow 200ms, transform 300ms var(--spring); }
+.sh-source:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px var(--accent), var(--sh-1); }

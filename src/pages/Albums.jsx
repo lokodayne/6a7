@@ -2,7 +2,7 @@ import React, { useMemo, useState } from "react";
 import Icon from "../components/Icons";
 import { useI18n } from "../context/I18nContext";
 import { useToast } from "../context/ToastContext";
-import { academicYearOf, memoryThumb, memorySrc, useSite } from "../app/SiteDataContext";
+import { academicYearOf, memoryImage, memoryThumb, memorySrc, useSite } from "../app/SiteDataContext";
 import { activity, useActivity } from "../app/activity";
 import { navigate, setQuery } from "../app/router";
 import { usePageMeta } from "../app/meta";
@@ -66,7 +66,7 @@ function AlbumCard({ a, index }) {
     <TiltCard as="article" className="al-card" data-reveal="up" style={{ "--d": `${(index % 6) * 60}ms` }}>
       <a href={`/albums/${encodeURIComponent(a.id)}`} className="al-stack" aria-label={a.title}>
         {stack.length ? (
-          stack.map((m, i) => <img key={m.id} src={memoryThumb(m) || memorySrc(m)} alt="" loading="lazy" style={{ "--i": i }} className={m === cover ? "is-cover" : ""} />)
+          stack.map((m, i) => <img key={m.id} src={memoryImage(m)} alt="" loading="lazy" style={{ "--i": i }} className={m === cover ? "is-cover" : ""} />)
         ) : (
           <span className="al-empty"><Icon name="folder" size={34} /></span>
         )}

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "../context/I18nContext";
-import { memorySrc, memoryThumb, useSite } from "../app/SiteDataContext";
+import { memorySrc, memoryImage, memoryThumb, useSite } from "../app/SiteDataContext";
 import { setQuery } from "../app/router";
 import { usePageMeta } from "../app/meta";
 import { Breadcrumbs, Button, Chip, EmptyState, PageHero, Segmented, formatDate } from "../ui/primitives";
@@ -67,7 +67,7 @@ export default function Timeline({ route }) {
         <article className={`tl-node is-memory is-${side}`} data-reveal={side === "l" ? "left" : "right"}>
           <span className="tl-dot" aria-hidden="true">📸</span>
           <button type="button" className="tl-card ui-card" onClick={() => lb.open(memList, memList.indexOf(m))}>
-            <img src={memoryThumb(m) || memorySrc(m)} alt="" loading="lazy" />
+            <img src={memoryImage(m)} alt="" loading="lazy" />
             <span className="tl-card-body">
               <time>{formatDate(m.takenAt, lang)}</time>
               <strong>{memTitle(m, lang)}</strong>

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import Icon from "../components/Icons";
 import { useI18n } from "../context/I18nContext";
 import { useToast } from "../context/ToastContext";
-import { memorySrc, memoryThumb, useSite } from "../app/SiteDataContext";
+import { memorySrc, memoryImage, memoryThumb, useSite } from "../app/SiteDataContext";
 import { activity } from "../app/activity";
 import { navigate } from "../app/router";
 import { usePageMeta } from "../app/meta";
@@ -137,7 +137,7 @@ function MemoryOfTheDay() {
   return (
     <div className="hm-motd ui-card is-neu" data-reveal="up" data-perspective="">
       <button type="button" className={`hm-motd-media${spinning ? " is-spinning" : ""}`} onClick={() => lb.open([m])} aria-label={memTitle(m, lang)}>
-        <img src={memoryThumb(m) || memorySrc(m)} alt="" loading="lazy" />
+        <img src={memoryImage(m)} alt="" loading="lazy" />
       </button>
       <div className="hm-motd-body">
         <p className="ui-kicker">{current ? L("Kỷ niệm ngẫu nhiên", "Random memory") : L("Kỷ niệm của ngày", "Memory of the day")}</p>
@@ -490,7 +490,7 @@ function FeaturedTile({ m, list, i }) {
   return (
     <TiltCard as="figure" className="hm-tile" data-reveal="right" style={{ "--d": `${Math.min(i, 6) * 60}ms` }}>
       <button type="button" onClick={() => lb.open(list, i)} aria-label={memTitle(m, lang)}>
-        <img src={memoryThumb(m) || memorySrc(m)} alt="" loading="lazy" decoding="async" draggable="false" />
+        <img src={memoryImage(m)} alt="" loading="lazy" decoding="async" draggable="false" />
         {(m.kind === "video" || m.kind === "youtube") && <span className="mem-play"><Icon name="play" size={16} filled /></span>}
       </button>
       <figcaption>

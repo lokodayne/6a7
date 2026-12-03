@@ -471,7 +471,7 @@ async function handler(req, res) {
 
     /* ---------- WEB PUSH (notifications for messages & calls) ---------- */
     if (pathname === "/api/push/key" && method === "GET") {
-      if (!push.available) return sendJson(res, 503, { error: "Thông báo đẩy chưa sẵn sàng." });
+      if (!push.available) return sendJson(res, 503, { error: "Thông báo đẩy chưa sẵn sàng.", detail: push.loadError });
       return sendJson(res, 200, { publicKey: (await push.vapidKeys(repo)).publicKey });
     }
     if (pathname === "/api/push/subscribe" && method === "POST") {

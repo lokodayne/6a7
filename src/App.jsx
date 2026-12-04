@@ -239,6 +239,7 @@ export default function App() {
   const [classroomItems, setClassroomItems] = useState([]);
   const [callCounts, setCallCounts] = useState({});
   const [typing, setTyping] = useState([]);
+  const [chatPerms, setChatPerms] = useState(null);
   const [pendingCall, setPendingCall] = useState("");
 
   const [authModal, setAuthModal] = useState({ open: false, mode: "login" });
@@ -278,6 +279,7 @@ export default function App() {
       setIfChanged("user", data.user || null, setUser);
       if (Array.isArray(data.channels)) setIfChanged("channels", data.channels, setChannels);
       setIfChanged("messages", Array.isArray(data.messages) ? data.messages : [], setMessages);
+      if (data.chat) setIfChanged("chatPerms", data.chat, setChatPerms);
       setIfChanged("members", Array.isArray(data.members) ? data.members : [], setMembers);
       setIfChanged("submissions", Array.isArray(data.submissions) ? data.submissions : [], setSubmissions);
       setIfChanged("friends", data.friends || { friends: [], incoming: [], outgoing: [] }, setFriendsData);
@@ -305,6 +307,7 @@ export default function App() {
       setIfChanged("groups", data.groups || [], setGroups);
       setIfChanged("callCounts", data.callCounts || {}, setCallCounts);
       setIfChanged("typing", data.typing || [], setTyping);
+      if (data.chat) setIfChanged("chatPerms", data.chat, setChatPerms);
     } catch {
     } finally {
       syncInFlight.current = false;
@@ -510,6 +513,7 @@ export default function App() {
           groups={groups}
           callCounts={callCounts}
           typing={typing}
+          chatPerms={chatPerms}
           pendingCall={pendingCall}
           onClearPendingCall={() => setPendingCall("")}
           onRefresh={refreshChat}

@@ -5,6 +5,7 @@ const dbLib = require("../lib/db");
 const v2 = require("../lib/v2");
 const push = require("../lib/push");
 const extras = require("../lib/extras");
+const chatx = require("../lib/chatx");
 
 /* Keep work alive after the response on Vercel (waitUntil); plain promise locally. */
 let vercelWaitUntil = null;
@@ -168,6 +169,12 @@ async function handler(req, res) {
       if (handled) return;
     }
 
+    /* ---------- Chat: edit, recall, moderators, mutes ---------- */
+    if (pathname === "/api/messages/edit" || pathname === "/api/messages/recall" || pathname === "/api/chat/mods" || pathname === "/api/chat/mute") {
+      const handled = await chatx.handleChatX({ req, res, pathname, method, repo, currentUser, readJsonBody, sendJson, ADMIN_USERNAME: dbLib.ADMIN_USERNAME, background });
+      if (handled) return;
+    }
+
     /* ---------- v2 Memory Platform API ---------- */
     if (pathname === "/api/v2" || pathname.startsWith("/api/v2/")) {
       return await v2.handleV2({ req, res, pathname, method, parsedUrl, repo, secret, currentUser, readJsonBody, sendJson });
@@ -267,13 +274,19 @@ async function handler(req, res) {
     if (pathname === "/api/bootstrap" && method === "GET") {
       const reqCh = parsedUrl.searchParams.get("channel") || "sanh-chung";
       const activeChannel = (await repo.canAccessChannel(currentUser ? currentUser.id : null, reqCh)) ? reqCh : "sanh-chung";
+      const [bootMsgs, bootUsers, bootX] = await Promise.all([
+        repo.listMessages(activeChannel, 100),
+        repo.listUsers(),
+        chatx.chatState(repo, currentUser, activeChannel, { ADMIN_USERNAME: dbLib.ADMIN_USERNAME })
+      ]);
       return sendJson(res, 200, {
         dbEngine: repo.engine,
+        chat: bootX.chat,
         user: dbLib.formatUserRow(currentUser),
         channels: dbLib.CHANNELS,
         activeChannel,
-        messages: lightMessages(await repo.listMessages(activeChannel, 100), secret),
-        members: (await repo.listUsers()),
+        messages: lightMessages(chatx.decorate(bootMsgs, bootX.metaDocs, bootUsers, 100), secret),
+        members: bootUsers,
         submissions: (await repo.listSubmissions(false)),
         friends: currentUser ? (await repo.getFriendshipsForUser(currentUser.id)) : { friends: [], incoming: [], outgoing: [] },
         groups: currentUser ? (await repo.listGroupsForUser(currentUser.id)) : [],
@@ -288,14 +301,15 @@ async function handler(req, res) {
       const reqCh = parsedUrl.searchParams.get("channel") || "sanh-chung";
       const uid = currentUser ? currentUser.id : null;
       const activeChannel = (await repo.canAccessChannel(uid, reqCh)) ? reqCh : "sanh-chung";
-      const [messages, members, friends, groups, callCounts, typingDocs, callDocs] = await Promise.all([
+      const [messages, members, friends, groups, callCounts, typingDocs, callDocs, xs] = await Promise.all([
         repo.listMessages(activeChannel, 100),
         repo.listUsers(),
         uid ? repo.getFriendshipsForUser(uid) : { friends: [], incoming: [], outgoing: [] },
         uid ? repo.listGroupsForUser(uid) : [],
         repo.getCallCounts(),
         repo.docList("typing"),
-        repo.docList("calls")
+        repo.docList("calls"),
+        chatx.chatState(repo, currentUser, activeChannel, { ADMIN_USERNAME: dbLib.ADMIN_USERNAME })
       ]);
       const typingList = typingDocs || [];
       if (callDocs.length) background(() => finalizeCalls(repo, callCounts, callDocs));
@@ -303,7 +317,7 @@ async function handler(req, res) {
       const typing = typingList
         .filter((t) => t.channel === activeChannel && now - Number(t.at) < 6000 && t.userId !== uid)
         .map((t) => ({ userId: t.userId, name: t.name }));
-      return sendJson(res, 200, { activeChannel, messages: lightMessages(messages, secret), members, friends, groups, callCounts, typing });
+      return sendJson(res, 200, { activeChannel, messages: lightMessages(chatx.decorate(messages, xs.metaDocs, members, 100), secret), members, friends, groups, callCounts, typing, chat: xs.chat });
     }
 
     /* ---------- "Ai đó đang soạn tin": short-lived typing records ---------- */
@@ -444,20 +458,33 @@ async function handler(req, res) {
         };
       }
       if (!text && !att) return sendJson(res, 400, { error: "Tin nhắn không được để trống." });
+      const prep = await chatx.prepareSend(repo, currentUser, channel, { text, replyTo: body.replyTo }, { ADMIN_USERNAME: dbLib.ADMIN_USERNAME });
+      if (prep.error) return sendJson(res, 403, { error: prep.error });
 
       const id = `msg-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`;
       const now = new Date().toISOString();
       (await repo.createMessage({ id, channel, authorId: currentUser.id, text, attachment: att, createdAt: now }));
+      await chatx.afterSend(repo, background, { id, channel, createdAt: now, mentions: prep.mentions, replyTo: prep.replyTo });
       Promise.resolve().then(() => repo.docDelete("typing", `${channel}|${currentUser.id}`)).catch(() => {});
       background(async () => {
         const recipients = await push.channelRecipients(repo, channel);
         const who = currentUser.display_name || currentUser.username;
         const where = channel.startsWith("dm:") ? "" : channel.startsWith("grp:") ? " (nhóm)" : ` · #${channel}`;
         const preview = text || (att ? (att.kind === "image" ? "📷 Đã gửi một ảnh" : att.kind === "audio" ? "🎤 Tin nhắn thoại" : `📎 ${att.name}`) : "");
-        await push.notify(repo, {
-          recipients,
+        const url = `/chat?channel=${encodeURIComponent(channel)}`;
+        const tagged = prep.mentions.all ? [] : prep.mentions.ids.filter((x) => x !== currentUser.id);
+        if (prep.mentions.all || tagged.length) {
+          await push.notify(repo, {
+            recipients: prep.mentions.all ? recipients : tagged,
+            exceptId: currentUser.id,
+            payload: { type: "message", title: `${who} đã nhắc đến ${prep.mentions.all ? "mọi người" : "bạn"}${where}`, body: preview.slice(0, 160), channel, tag: `mention-${id}`, url }
+          });
+        }
+        const rest = recipients === "all" ? (tagged.length ? (await repo.listUsers()).map((u) => u.id).filter((x) => !tagged.includes(x)) : "all") : recipients.filter((x) => !tagged.includes(x));
+        if (!prep.mentions.all && (rest === "all" || rest.length)) await push.notify(repo, {
+          recipients: rest,
           exceptId: currentUser.id,
-          payload: { type: "message", title: `${who}${where}`, body: preview.slice(0, 160), channel, tag: `chat-${channel}`, url: `/chat?channel=${encodeURIComponent(channel)}` }
+          payload: { type: "message", title: `${who}${where}`, body: preview.slice(0, 160), channel, tag: `chat-${channel}`, url }
         });
       });
 
@@ -474,7 +501,10 @@ async function handler(req, res) {
           reactions: {},
           pinned: false,
           attachment: att,
-          createdAt: now
+          createdAt: now,
+          ...(prep.replyTo ? { replyTo: prep.replyTo } : {}),
+          ...(prep.mentions.ids.length ? { mentions: prep.mentions.ids } : {}),
+          ...(prep.mentions.all ? { mentionAll: true } : {})
         }
       });
     }

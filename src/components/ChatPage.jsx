@@ -112,64 +112,181 @@ const CallNotice = memo(function CallNotice({ m, live }) {
   );
 });
 
-const Message = memo(function Message({ m, grouped, myId, onReact, onPin, onOpenAuthor }) {
+/* ---------------- Message text: @mentions + links ---------------- */
+const ALL_TAGS = new Set(["everyone", "all", "tatca", "moinguoi"]);
+const TOKEN_RE = /(@[\p{L}\p{N}_.-]{2,32}|https?:\/\/[^\s<]+)/gu;
+function RichText({ text, nameSet, myName }) {
+  const parts = String(text || "").split(TOKEN_RE);
+  return parts.map((p, i) => {
+    if (i % 2 === 0) return p;
+    if (p.startsWith("@")) {
+      const n = p.slice(1).toLowerCase().replace(/[.\-]+$/, "");
+      if (ALL_TAGS.has(n) || nameSet.has(n)) {
+        return <span key={i} className={`cx-mention${ALL_TAGS.has(n) || n === myName ? " is-me" : ""}`}>{p}</span>;
+      }
+      return p;
+    }
+    const url = p.replace(/[),.!?]+$/, "");
+    return (
+      <React.Fragment key={i}>
+        <a href={url} target="_blank" rel="noopener noreferrer nofollow" className="cx-link">{url}</a>
+        {p.slice(url.length)}
+      </React.Fragment>
+    );
+  });
+}
+
+const jumpTo = (id) => {
+  const el = document.getElementById(`msg-${id}`);
+  if (!el) return false;
+  el.scrollIntoView({ behavior: "smooth", block: "center" });
+  el.classList.remove("is-flash");
+  void el.offsetWidth;
+  el.classList.add("is-flash");
+  return true;
+};
+
+const Message = memo(function Message({ m, grouped, myId, myName, nameSet, perms, onReact, onPin, onOpenAuthor, onReply, onEdit, onRecall, onToast }) {
   const mine = m.authorId === myId;
   const att = m.attachment;
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [saving, setSaving] = useState(false);
+  const isMod = perms?.mods?.includes(m.authorId);
+  const mentioned = !mine && (m.mentionAll || (m.mentions || []).includes(myId));
+
+  if (m.recalled) {
+    return (
+      <div id={`msg-${m.id}`} className={`cx-msg is-recalled${grouped ? " is-grouped" : ""}${mine ? " is-mine" : ""}`}>
+        <div className="cx-msg-gutter">
+          {grouped ? <time className="cx-msg-hover-time">{timeOf(m.createdAt)}</time> : <Avatar uid={m.authorId} name={m.displayName} color={m.avatarColor} size={38} />}
+        </div>
+        <div className="cx-msg-body">
+          {!grouped && (
+            <div className="cx-msg-meta">
+              <LookName uid={m.authorId} as="strong">{m.displayName || m.username}</LookName>
+              <time>{timeOf(m.createdAt)}</time>
+            </div>
+          )}
+          <p className="cx-recalled">
+            {m.recalled === "mod"
+              ? `🛡️ Tin nhắn đã bị quản trị viên${m.recalledBy ? ` ${m.recalledBy}` : ""} xóa`
+              : mine ? "↩️ Bạn đã thu hồi một tin nhắn" : "↩️ Tin nhắn đã được thu hồi"}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const startEdit = () => {
+    setDraft(m.text || "");
+    setEditing(true);
+  };
+  const save = async () => {
+    const t = draft.trim();
+    if (t === (m.text || "").trim()) return setEditing(false);
+    if (!t && !att) return onToast("Tin nhắn trống. Muốn xóa hãy bấm Thu hồi.");
+    setSaving(true);
+    const ok = await onEdit(m, t);
+    setSaving(false);
+    if (ok) setEditing(false);
+  };
+
   return (
-    <div className={`cx-msg${grouped ? " is-grouped" : ""}${mine ? " is-mine" : ""}${m.pending ? " is-pending" : ""}`}>
-      <div className="cx-msg-gutter">
-        {grouped ? <time className="cx-msg-hover-time">{timeOf(m.createdAt)}</time> : (
-          <button type="button" className="cx-plain" onClick={() => onOpenAuthor(m.authorId)} aria-label={m.displayName}>
-            <Avatar uid={m.authorId} name={m.displayName || m.username} color={m.avatarColor} size={38} />
-          </button>
-        )}
+    <div id={`msg-${m.id}`} tabIndex={-1} className={`cx-msg${grouped && !m.replyTo ? " is-grouped" : ""}${mine ? " is-mine" : ""}${m.pending ? " is-pending" : ""}${mentioned ? " is-mention" : ""}`}>
+      {m.replyTo && (
+        <button type="button" className={`cx-reply-ref${m.replyTo.gone ? " is-gone" : ""}`} onClick={() => !jumpTo(m.replyTo.id) && onToast("Tin nhắn gốc đã cũ, không còn trong danh sách.")}>
+          <span className="cx-reply-curve" aria-hidden="true" />
+          <Avatar uid={m.replyTo.authorId} name={m.replyTo.name} size={16} deco={false} />
+          <b>{m.replyTo.name}</b>
+          <span>{m.replyTo.gone ? "Tin nhắn đã được thu hồi" : m.replyTo.text}</span>
+        </button>
+      )}
+      <div className="cx-msg-row">
+        <div className="cx-msg-gutter">
+          {grouped && !m.replyTo ? <time className="cx-msg-hover-time">{timeOf(m.createdAt)}</time> : (
+            <button type="button" className="cx-plain" onClick={() => onOpenAuthor(m.authorId)} aria-label={m.displayName}>
+              <Avatar uid={m.authorId} name={m.displayName || m.username} color={m.avatarColor} size={38} />
+            </button>
+          )}
+        </div>
+        <div className="cx-msg-body">
+          {(!grouped || m.replyTo) && (
+            <div className="cx-msg-meta">
+              <LookName uid={m.authorId} as="strong">{m.displayName || m.username}</LookName>
+              {m.role === "teacher" && <span className="cx-tag">GV</span>}
+              {isMod && m.role !== "teacher" && <span className="cx-tag is-mod" title="Quản trị viên chat">QTV</span>}
+              <time>{timeOf(m.createdAt)}</time>
+              {m.pinned && <span className="cx-pin-mark" title="Đã ghim">📌</span>}
+            </div>
+          )}
+          {editing ? (
+            <div className="cx-edit">
+              <textarea
+                autoFocus
+                value={draft}
+                maxLength={1500}
+                rows={Math.min(6, Math.max(1, draft.split("\n").length))}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") setEditing(false);
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); save(); }
+                }}
+                onFocus={(e) => e.target.setSelectionRange(e.target.value.length, e.target.value.length)}
+                aria-label="Sửa tin nhắn"
+              />
+              <small>Esc để <button type="button" onClick={() => setEditing(false)}>hủy</button> · Enter để <button type="button" onClick={save} disabled={saving}>{saving ? "đang lưu…" : "lưu"}</button></small>
+            </div>
+          ) : m.text ? (
+            <p className="cx-msg-text">
+              <RichText text={m.text} nameSet={nameSet} myName={myName} />
+              {m.editedAt && <span className="cx-edited" title={`Đã sửa lúc ${timeOf(m.editedAt)}`}> (đã sửa)</span>}
+            </p>
+          ) : null}
+          {att?.kind === "image" && (
+            <button type="button" className="cx-att-img" onClick={() => openChatImage(attUrl(att), att.name)} aria-label="Xem ảnh">
+              <img src={attUrl(att)} alt={att.name} loading="lazy" decoding="async" />
+            </button>
+          )}
+          {att?.kind === "audio" && <VoiceNote src={attUrl(att)} duration={att.durationSec} />}
+          {att?.kind === "file" && (
+            <a href={attUrl(att)} download={att.name} className="cx-att-file">
+              <Icon name="fileText" size={18} />
+              <span>{att.name}</span>
+              <small>{formatBytes(att.size)}</small>
+            </a>
+          )}
+          {m.reactions && Object.keys(m.reactions).length > 0 && (
+            <div className="cx-reacts">
+              {Object.entries(m.reactions).map(([em, users]) => (
+                <button key={em} type="button" className={`cx-react${users.includes(myId) ? " is-mine" : ""}`} onClick={() => onReact(m.id, em)}>
+                  {em} <b>{users.length}</b>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
-      <div className="cx-msg-body">
-        {!grouped && (
-          <div className="cx-msg-meta">
-            <LookName uid={m.authorId} as="strong">{m.displayName || m.username}</LookName>
-            {m.role === "teacher" && <span className="cx-tag">GV</span>}
-            <time>{timeOf(m.createdAt)}</time>
-            {m.pinned && <span className="cx-pin-mark" title="Đã ghim">📌</span>}
-          </div>
-        )}
-        {m.text && <p className="cx-msg-text">{m.text}</p>}
-        {att?.kind === "image" && (
-          <button type="button" className="cx-att-img" onClick={() => openChatImage(attUrl(att), att.name)} aria-label="Xem ảnh">
-            <img src={attUrl(att)} alt={att.name} loading="lazy" decoding="async" />
-          </button>
-        )}
-        {att?.kind === "audio" && <VoiceNote src={attUrl(att)} duration={att.durationSec} />}
-        {att?.kind === "file" && (
-          <a href={attUrl(att)} download={att.name} className="cx-att-file">
-            <Icon name="fileText" size={18} />
-            <span>{att.name}</span>
-            <small>{formatBytes(att.size)}</small>
-          </a>
-        )}
-        {m.reactions && Object.keys(m.reactions).length > 0 && (
-          <div className="cx-reacts">
-            {Object.entries(m.reactions).map(([em, users]) => (
-              <button key={em} type="button" className={`cx-react${users.includes(myId) ? " is-mine" : ""}`} onClick={() => onReact(m.id, em)}>
-                {em} <b>{users.length}</b>
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-      {!m.pending && (
+      {!m.pending && !editing && (
         <div className="cx-msg-tools" role="toolbar" aria-label="Thao tác tin nhắn">
           {REACT_EMOJIS.map((em) => (
             <button key={em} type="button" onClick={() => onReact(m.id, em)} title={`Thả ${em}`}>{em}</button>
           ))}
+          <span className="cx-tools-sep" aria-hidden="true" />
+          <button type="button" onClick={() => onReply(m)} title="Trả lời">↩️</button>
+          {mine && <button type="button" onClick={startEdit} title="Sửa tin nhắn">✏️</button>}
           <button type="button" onClick={() => onPin(m.id)} title={m.pinned ? "Bỏ ghim" : "Ghim"}>📌</button>
+          {m.text && <button type="button" onClick={() => navigator.clipboard?.writeText(m.text).then(() => onToast("Đã sao chép"))} title="Sao chép">📋</button>}
+          {(mine || perms?.canModerate) && (
+            <button type="button" className="is-danger" onClick={() => onRecall(m)} title={mine ? "Thu hồi" : "Xóa (quản trị viên)"}>🗑️</button>
+          )}
         </div>
       )}
     </div>
   );
 });
 
-const MessageList = memo(function MessageList({ messages, myId, channelKey, onReact, onPin, onOpenAuthor, emptyText, callCounts = {} }) {
+const MessageList = memo(function MessageList({ messages, myId, channelKey, emptyText, callCounts = {}, ...msgProps }) {
   const scroller = useRef(null);
   const nearBottom = useRef(true);
   const [unseen, setUnseen] = useState(0);
@@ -216,7 +333,7 @@ const MessageList = memo(function MessageList({ messages, myId, channelKey, onRe
       continue;
     }
     const grouped = Boolean(prev && prev.authorId === m.authorId && Date.parse(m.createdAt) - Date.parse(prev.createdAt) < GROUP_GAP_MS);
-    rows.push(<Message key={m.id} m={m} grouped={grouped} myId={myId} onReact={onReact} onPin={onPin} onOpenAuthor={onOpenAuthor} />);
+    rows.push(<Message key={m.id} m={m} grouped={grouped} myId={myId} {...msgProps} />);
     prev = m;
   }
 
@@ -240,7 +357,15 @@ const MessageList = memo(function MessageList({ messages, myId, channelKey, onRe
 });
 
 /* ---------------- Composer (own state: typing never re-renders the list) ---------------- */
-const Composer = memo(function Composer({ placeholder, onSend, onToast, onTyping }) {
+const fold = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
+const SPECIAL_TAGS = [
+  { id: "@everyone", username: "everyone", displayName: "Nhắc tất cả mọi người", special: true },
+  { id: "@all", username: "all", displayName: "Nhắc tất cả (giống @everyone)", special: true }
+];
+
+const Composer = memo(function Composer({ placeholder, onSend, onToast, onTyping, replyTo, onCancelReply, mentionables = [], mutedUntil = 0 }) {
+  const [mq, setMq] = useState(null); /* { q, start } while typing "@..." */
+  const [mIdx, setMIdx] = useState(0);
   const [text, setText] = useState("");
   const [att, setAtt] = useState(null);
   const [emoji, setEmoji] = useState(false);
@@ -249,6 +374,8 @@ const Composer = memo(function Composer({ placeholder, onSend, onToast, onTyping
   const fileRef = useRef(null);
   const taRef = useRef(null);
   const recRef = useRef({ recorder: null, chunks: [], cancel: false, start: 0, timer: 0 });
+  const replyRef = useRef(replyTo);
+  replyRef.current = replyTo;
 
   useLayoutEffect(() => {
     const ta = taRef.current;
@@ -271,8 +398,38 @@ const Composer = memo(function Composer({ placeholder, onSend, onToast, onTyping
 
   /* Tell others "đang soạn tin": at most once every 2.5 s while typing, and stop when cleared */
   const typingRef = useRef(0);
-  const changeText = (v) => {
+  const detectMention = (v, caret) => {
+    const before = v.slice(0, caret);
+    const hit = /(^|\s)@([\p{L}\p{N}_.-]{0,32})$/u.exec(before);
+    if (hit) {
+      setMq({ q: hit[2], start: before.length - hit[2].length - 1 });
+      setMIdx(0);
+    } else setMq(null);
+  };
+  const suggestions = useMemo(() => {
+    if (!mq) return [];
+    const q = fold(mq.q);
+    const people = mentionables.filter((u) => !q || fold(u.username).includes(q) || fold(u.displayName).includes(q)).slice(0, 7);
+    const sp = SPECIAL_TAGS.filter((t) => !q || t.username.startsWith(q));
+    return q ? [...people, ...sp] : [...sp, ...people];
+  }, [mq, mentionables]);
+  const pickMention = (u) => {
+    const ta = taRef.current;
+    const caret = ta ? ta.selectionStart : text.length;
+    const next = `${text.slice(0, mq.start)}@${u.username} ${text.slice(caret)}`;
+    setText(next);
+    setMq(null);
+    const pos = mq.start + u.username.length + 2;
+    requestAnimationFrame(() => { ta?.focus(); ta?.setSelectionRange(pos, pos); });
+  };
+
+  useEffect(() => {
+    if (replyTo) taRef.current?.focus();
+  }, [replyTo]);
+
+  const changeText = (v, caret) => {
     setText(v);
+    detectMention(v, caret ?? v.length);
     if (!onTyping) return;
     if (!v.trim()) {
       if (typingRef.current) onTyping(false);
@@ -289,7 +446,9 @@ const Composer = memo(function Composer({ placeholder, onSend, onToast, onTyping
     e?.preventDefault();
     if (!text.trim() && !att) return;
     typingRef.current = 0;
-    onSend({ text: text.trim(), attachment: att });
+    onSend({ text: text.trim(), attachment: att, replyTo });
+    onCancelReply?.();
+    setMq(null);
     setText("");
     setAtt(null);
     setEmoji(false);
@@ -335,7 +494,8 @@ const Composer = memo(function Composer({ placeholder, onSend, onToast, onTyping
         fr.onload = () => {
           const raw = String(fr.result || "");
           const dataUrl = `data:${mime};base64,${raw.slice(raw.indexOf(",") + 1)}`;
-          onSend({ text: "", attachment: { kind: "audio", name: `ghi-am-${dur}s.${ext}`, mime, size: blob.size, durationSec: dur, dataUrl } });
+          onSend({ text: "", attachment: { kind: "audio", name: `ghi-am-${dur}s.${ext}`, mime, size: blob.size, durationSec: dur, dataUrl }, replyTo: replyRef.current });
+          onCancelReply?.();
         };
         fr.readAsDataURL(blob);
       };
@@ -365,6 +525,33 @@ const Composer = memo(function Composer({ placeholder, onSend, onToast, onTyping
 
   return (
     <div className="cx-composer-wrap">
+      {replyTo && (
+        <div className="cx-replying">
+          <span>↩️ Đang trả lời <b>{replyTo.displayName || replyTo.username}</b></span>
+          <em>{(replyTo.text || (replyTo.attachment ? "[tệp đính kèm]" : "")).slice(0, 90)}</em>
+          <button type="button" className="cx-icon-btn" onClick={onCancelReply} aria-label="Hủy trả lời"><Icon name="x" size={14} /></button>
+        </div>
+      )}
+      {mq && suggestions.length > 0 && (
+        <div className="cx-mention-pop" role="listbox" aria-label="Nhắc tên">
+          <p>Nhắc tên{mq.q ? ` · “${mq.q}”` : ""}</p>
+          {suggestions.map((u, i) => (
+            <button
+              key={u.id}
+              type="button"
+              role="option"
+              aria-selected={i === mIdx}
+              className={i === mIdx ? "is-on" : ""}
+              onMouseEnter={() => setMIdx(i)}
+              onMouseDown={(e) => { e.preventDefault(); pickMention(u); }}
+            >
+              {u.special ? <span className="cx-mention-all" aria-hidden="true">📣</span> : <Avatar uid={u.id} name={u.displayName} color={u.avatarColor} size={24} deco={false} />}
+              <b>{u.special ? `@${u.username}` : u.displayName}</b>
+              <small>{u.special ? u.displayName : `@${u.username}`}</small>
+            </button>
+          ))}
+        </div>
+      )}
       {att && (
         <div className="cx-att-preview">
           {att.kind === "image" ? <img src={att.dataUrl} alt="" /> : <Icon name="fileText" size={18} />}
@@ -376,11 +563,15 @@ const Composer = memo(function Composer({ placeholder, onSend, onToast, onTyping
       {emoji && (
         <div className="cx-emoji-pop" role="dialog" aria-label="Chọn emoji">
           {QUICK_EMOJIS.map((em) => (
-            <button key={em} type="button" onClick={() => { changeText(text + em); taRef.current?.focus(); }}>{em}</button>
+            <button key={em} type="button" onClick={() => { changeText(text + em, (text + em).length); taRef.current?.focus(); }}>{em}</button>
           ))}
         </div>
       )}
-      {rec ? (
+      {mutedUntil > Date.now() ? (
+        <div className="cx-composer is-muted">
+          🔇 Bạn đang bị quản trị viên cấm chat đến {new Date(mutedUntil).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}
+        </div>
+      ) : rec ? (
         <div className="cx-composer is-rec">
           <span className="cx-rec-dot" aria-hidden="true" />
           <span>Đang ghi âm</span>
@@ -399,8 +590,17 @@ const Composer = memo(function Composer({ placeholder, onSend, onToast, onTyping
             value={text}
             maxLength={1500}
             placeholder={placeholder}
-            onChange={(e) => changeText(e.target.value)}
+            onChange={(e) => changeText(e.target.value, e.target.selectionStart)}
+            onClick={(e) => detectMention(text, e.currentTarget.selectionStart)}
+            onBlur={() => setTimeout(() => setMq(null), 120)}
             onKeyDown={(e) => {
+              if (mq && suggestions.length) {
+                if (e.key === "ArrowDown") { e.preventDefault(); return setMIdx((i) => (i + 1) % suggestions.length); }
+                if (e.key === "ArrowUp") { e.preventDefault(); return setMIdx((i) => (i - 1 + suggestions.length) % suggestions.length); }
+                if ((e.key === "Enter" || e.key === "Tab") && !e.nativeEvent.isComposing) { e.preventDefault(); return pickMention(suggestions[mIdx]); }
+                if (e.key === "Escape") { e.preventDefault(); return setMq(null); }
+              }
+              if (e.key === "Escape" && replyTo) { e.preventDefault(); return onCancelReply?.(); }
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) submit(e);
             }}
             onPaste={(e) => {
@@ -417,7 +617,7 @@ const Composer = memo(function Composer({ placeholder, onSend, onToast, onTyping
           <button type="submit" className="cx-send" disabled={!text.trim() && !att} aria-label="Gửi"><Icon name="arrowRight" size={18} /></button>
         </form>
       )}
-      <p className="cx-hint">Enter để gửi · Shift + Enter xuống dòng · dán ảnh trực tiếp</p>
+      <p className="cx-hint">Enter để gửi · Shift + Enter xuống dòng · gõ @ để nhắc tên · dán ảnh trực tiếp</p>
     </div>
   );
 });
@@ -531,6 +731,7 @@ export default function ChatPage({
   groups,
   callCounts,
   typing = [],
+  chatPerms = null,
   pendingCall = "",
   onClearPendingCall,
   onRefresh,
@@ -557,12 +758,18 @@ export default function ChatPage({
   const [groupMembers, setGroupMembers] = useState("");
   const [invite, setInvite] = useState("");
   const [ignoredCalls, setIgnoredCalls] = useState({});
+  const [replyTo, setReplyTo] = useState(null);
+  const [modMenu, setModMenu] = useState("");
+  const perms = chatPerms || { canModerate: false, canManageMods: false, isMod: false, mods: [], mutes: {}, myMuteUntil: 0 };
 
   useEffect(() => {
     document.body.classList.add("cx-body");
     return () => document.body.classList.remove("cx-body");
   }, []);
-  useEffect(() => setPending([]), [activeChannel]);
+  useEffect(() => {
+    setPending([]);
+    setReplyTo(null);
+  }, [activeChannel]);
   useEffect(() => {
     if (!call.inCall) setStageOpen(false);
   }, [call.inCall]);
@@ -611,7 +818,7 @@ export default function ChatPage({
   channelRef.current = activeChannel;
 
   const send = useCallback(
-    async ({ text, attachment }) => {
+    async ({ text, attachment, replyTo: reply }) => {
       const tempId = `tmp-${Date.now()}`;
       const ch = channelRef.current;
       const temp = {
@@ -626,11 +833,12 @@ export default function ChatPage({
         text,
         attachment: attachment ? { ...attachment, url: attachment.dataUrl } : null,
         reactions: {},
+        replyTo: reply ? { id: reply.id, authorId: reply.authorId, name: reply.displayName || reply.username, text: (reply.text || "[tệp đính kèm]").slice(0, 140) } : undefined,
         createdAt: new Date().toISOString()
       };
       setPending((p) => [...p, temp]);
       try {
-        const res = await apiRequest("/api/messages", { method: "POST", body: { channel: ch, text, attachment } });
+        const res = await apiRequest("/api/messages", { method: "POST", body: { channel: ch, text, attachment, replyTo: reply ? reply.id : "" } });
         setPending((p) => p.map((x) => (x.id === tempId ? { ...x, serverId: res.message.id } : x)));
         await onRefresh();
       } catch (err) {
@@ -669,6 +877,98 @@ export default function ChatPage({
     },
     [onRefresh]
   );
+  const editMsg = useCallback(
+    async (m, text) => {
+      try {
+        await apiRequest("/api/messages/edit", { method: "POST", body: { channel: channelRef.current, messageId: m.id, text } });
+        await onRefresh();
+        return true;
+      } catch (err) {
+        toast(err.message);
+        return false;
+      }
+    },
+    [onRefresh, toast]
+  );
+  const recallMsg = useCallback(
+    async (m) => {
+      const mine = m.authorId === user.id;
+      const ok = window.confirm(mine ? "Thu hồi tin nhắn này? Mọi người sẽ không xem được nội dung nữa." : `Xóa tin nhắn của ${m.displayName || m.username}? (quyền quản trị viên)`);
+      if (!ok) return;
+      try {
+        await apiRequest("/api/messages/recall", { method: "POST", body: { channel: channelRef.current, messageId: m.id } });
+        toast(mine ? "Đã thu hồi tin nhắn." : "Đã xóa tin nhắn.");
+        onRefresh();
+      } catch (err) {
+        toast(err.message);
+      }
+    },
+    [user.id, onRefresh, toast]
+  );
+  const setMod = async (m, on) => {
+    setModMenu("");
+    try {
+      await apiRequest("/api/chat/mods", { method: "POST", body: { userId: m.id, on } });
+      toast(on ? `${m.displayName} đã là quản trị viên chat 🛡️` : `Đã bỏ quyền quản trị của ${m.displayName}.`);
+      onRefresh();
+    } catch (err) { toast(err.message); }
+  };
+  const mute = async (m, minutes) => {
+    setModMenu("");
+    try {
+      await apiRequest("/api/chat/mute", { method: "POST", body: { userId: m.id, minutes } });
+      toast(minutes ? `Đã cấm chat ${m.displayName}.` : `Đã bỏ cấm chat ${m.displayName}.`);
+      onRefresh();
+    } catch (err) { toast(err.message); }
+  };
+  const nameSet = useMemo(() => new Set(members.map((u) => String(u.username || "").toLowerCase())), [members]);
+  const mentionables = useMemo(() => {
+    const base = activeGroup ? activeGroup.members : activeDm ? [activeDm.user] : members;
+    return base.filter((u) => u.id !== user.id);
+  }, [activeGroup, activeDm, members, user.id]);
+  const myName = String(user.username || "").toLowerCase();
+
+  const cancelReply = useCallback(() => setReplyTo(null), []);
+  const memberRow = (m, off) => {
+    const modOf = perms.mods.includes(m.id);
+    const mutedTill = perms.mutes?.[m.id]?.until || 0;
+    const protectedUser = m.isAdmin || m.role === "teacher";
+    const canAct = m.id !== user.id && (perms.canManageMods || (perms.isMod && !protectedUser));
+    return (
+      <div key={m.id} className={`cx-member-wrap${modMenu === m.id ? " is-open" : ""}`}>
+        <button type="button" className={`cx-member${off ? " is-off" : ""}`} onClick={() => onOpenProfile(m)}>
+          <Avatar uid={m.id} name={m.displayName} color={m.avatarColor} size={32} presence={off ? "offline" : m.presence} />
+          <span>
+            <LookName uid={m.id} as="strong">{m.displayName}</LookName>
+            <small>
+              {m.isAdmin ? "👑 Admin · " : m.role === "teacher" ? "Giáo viên · " : modOf ? "🛡️ QTV · " : ""}
+              {mutedTill > Date.now() ? "🔇 đang bị cấm chat" : off ? `@${m.username}` : m.customStatus || `@${m.username}`}
+            </small>
+          </span>
+        </button>
+        {canAct && (
+          <button type="button" className="cx-member-more" aria-label={`Quản lý ${m.displayName}`} onClick={() => setModMenu((v) => (v === m.id ? "" : m.id))}>⋯</button>
+        )}
+        {modMenu === m.id && (
+          <div className="cx-mod-menu" role="menu">
+            {perms.canManageMods && !protectedUser && (
+              <button type="button" role="menuitem" onClick={() => setMod(m, !modOf)}>{modOf ? "🛡️ Bỏ quyền quản trị chat" : "🛡️ Đặt làm quản trị viên chat"}</button>
+            )}
+            {!protectedUser && (mutedTill > Date.now() ? (
+              <button type="button" role="menuitem" onClick={() => mute(m, 0)}>🔊 Bỏ cấm chat</button>
+            ) : (
+              <>
+                <button type="button" role="menuitem" onClick={() => mute(m, 10)}>🔇 Cấm chat 10 phút</button>
+                <button type="button" role="menuitem" onClick={() => mute(m, 60)}>🔇 Cấm chat 1 giờ</button>
+                <button type="button" role="menuitem" onClick={() => mute(m, 1440)}>🔇 Cấm chat 1 ngày</button>
+              </>
+            ))}
+            {protectedUser && <small>Không thể quản lý admin / giáo viên.</small>}
+          </div>
+        )}
+      </div>
+    );
+  };
   const membersRef = useRef(members);
   membersRef.current = members;
   const openAuthor = useCallback((id) => {
@@ -986,37 +1286,37 @@ export default function ChatPage({
           onReact={react}
           onPin={pin}
           onOpenAuthor={openAuthor}
+          onReply={setReplyTo}
+          onEdit={editMsg}
+          onRecall={recallMsg}
+          onToast={toast}
+          perms={perms}
+          nameSet={nameSet}
+          myName={myName}
           callCounts={callCounts}
           emptyText={search ? "Không có tin nhắn phù hợp." : `Đây là khởi đầu của ${icon}${heading}. Hãy gửi lời chào!`}
         />
         <TypingIndicator names={typing.map((t) => t.name)} />
         <ImageViewer />
-        <Composer placeholder={`Nhắn tới ${icon}${heading}`} onSend={send} onToast={toast} onTyping={reportTyping} />
+        <Composer
+          placeholder={`Nhắn tới ${icon}${heading}`}
+          onSend={send}
+          onToast={toast}
+          onTyping={reportTyping}
+          replyTo={replyTo}
+          onCancelReply={cancelReply}
+          mentionables={mentionables}
+          mutedUntil={activeChannel.startsWith("dm:") ? 0 : perms.myMuteUntil}
+        />
       </main>
 
       {/* Members */}
       {showMembers && (
         <aside className="cx-members" aria-label="Thành viên">
           <p className="cx-cat">Trực tuyến — {online.length}</p>
-          {online.map((m) => (
-            <button key={m.id} type="button" className="cx-member" onClick={() => onOpenProfile(m)}>
-              <Avatar uid={m.id} name={m.displayName} color={m.avatarColor} size={32} presence={m.presence} />
-              <span>
-                <LookName uid={m.id} as="strong">{m.displayName}</LookName>
-                <small>{m.customStatus || (m.role === "teacher" ? "Giáo viên" : `@${m.username}`)}</small>
-              </span>
-            </button>
-          ))}
+          {online.map((m) => memberRow(m, false))}
           {offline.length > 0 && <p className="cx-cat">Ngoại tuyến — {offline.length}</p>}
-          {offline.map((m) => (
-            <button key={m.id} type="button" className="cx-member is-off" onClick={() => onOpenProfile(m)}>
-              <Avatar uid={m.id} name={m.displayName} color={m.avatarColor} size={32} presence="offline" />
-              <span>
-                <LookName uid={m.id} as="strong">{m.displayName}</LookName>
-                <small>@{m.username}</small>
-              </span>
-            </button>
-          ))}
+          {offline.map((m) => memberRow(m, true))}
         </aside>
       )}
     </div>

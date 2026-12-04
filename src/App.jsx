@@ -407,7 +407,8 @@ export default function App() {
   }, [openChatLink, route.section, showToast]);
 
   useEffect(() => {
-    if (pwa && user && route.section !== "dashboard" && route.section !== "chat") navigate("/dashboard", { replace: true });
+    const staffOk = route.section === "admin" && (user?.isAdmin || user?.role === "teacher" || getAdminToken());
+    if (pwa && user && route.section !== "dashboard" && route.section !== "chat" && !staffOk) navigate("/dashboard", { replace: true });
   }, [pwa, user, route.section]);
 
   /* /dashboard requires an account */
@@ -524,6 +525,34 @@ export default function App() {
         />
       </Suspense>
     );
+  } else if (pwa && user && route.section === "admin") {
+    /* Installed app: the admin dashboard gets its own compact shell (no public-site menus) */
+    const AdminPage = PAGES.admin;
+    body = (
+      <div className="pwa-admin">
+        <header className="pwa-admin-bar">
+          <button type="button" className="pwa-admin-back" onClick={() => navigate("/dashboard")}>
+            <span aria-hidden="true">←</span> Dashboard
+          </button>
+          <strong>🛡️ Admin</strong>
+          <button type="button" className="pwa-admin-back" onClick={() => navigate("/chat")}>💬 Chat</button>
+        </header>
+        <main id="main-content" className="pg-main" tabIndex={-1}>
+          <Suspense fallback={<div className="ui-container pg-pad"><SkeletonGrid count={4} /></div>}>
+            <PageBoundary routeKey={route.key}>
+              <AdminPage
+                route={route}
+                user={user}
+                onOpenAdmin={handleOpenAdmin}
+                onOpenLegacyAdmin={() => setAdminDashOpen(true)}
+                onLockAdmin={handleLockAdmin}
+                adminTick={adminTick}
+              />
+            </PageBoundary>
+          </Suspense>
+        </main>
+      </div>
+    );
   } else if (route.section === "dashboard" && user) {
     body = (
       <Suspense fallback={<div className="ui-container pg-pad"><SkeletonGrid count={4} /></div>}>
@@ -544,6 +573,7 @@ export default function App() {
         onUserUpdated={(u) => setUser(u)}
         onLogout={handleLogout}
         onToast={(m) => showToast(m)}
+        onOpenAdmin={handleOpenAdmin}
         pwa={pwa}
       />
       </Suspense>

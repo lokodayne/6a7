@@ -42,7 +42,8 @@ export default function MemberDashboard({
   onUserUpdated,
   onLogout,
   onToast,
-  pwa = false
+  pwa = false,
+  onOpenAdmin
 }) {
   const { t } = useI18n();
   const { showToast } = useToast();
@@ -153,6 +154,12 @@ export default function MemberDashboard({
           </nav>
 
           <div className="dash-sidebar-foot">
+            {(user.isAdmin || user.role === "teacher") && onOpenAdmin && (
+              <button type="button" className="dash-foot-btn is-admin" onClick={onOpenAdmin}>
+                <span aria-hidden="true">🛡️</span>
+                <span>Admin Dashboard</span>
+              </button>
+            )}
             {!pwa && (
               <button type="button" className="dash-foot-btn" onClick={() => onNavigate("/")}>
                 <Icon name="arrowLeft" size={15} />
@@ -183,6 +190,12 @@ export default function MemberDashboard({
 
             <div className="dash-topbar-right">
               <LangSwitch />
+              {(user.isAdmin || user.role === "teacher") && onOpenAdmin && (
+                <button type="button" className="auth-btn auth-btn-ghost dash-top-admin" onClick={onOpenAdmin} title="Admin Dashboard">
+                  <span aria-hidden="true">🛡️</span>
+                  <span>Admin</span>
+                </button>
+              )}
               {!pwa && (
                 <button type="button" className="auth-btn auth-btn-ghost dash-top-back" onClick={() => onNavigate("/")}>
                   <Icon name="arrowLeft" size={14} />

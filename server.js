@@ -4,6 +4,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
+const security = require("./lib/security");
 
 try {
   const envFile = path.join(__dirname, ".env");
@@ -84,10 +85,8 @@ async function injectSeo(html) {
 function send(req, res, status, contentType, body, ext) {
   res.statusCode = status;
   res.setHeader("Content-Type", contentType);
-  res.setHeader("X-Content-Type-Options", "nosniff");
-  res.setHeader("X-Frame-Options", "SAMEORIGIN");
-  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
-  res.setHeader("Permissions-Policy", "camera=(self), microphone=(self), geolocation=()");
+  for (const [k, v] of Object.entries(security.BASE_HEADERS)) if (k !== "Strict-Transport-Security") res.setHeader(k, v);
+  if (ext === ".html") res.setHeader("Content-Security-Policy", String(req.url || "").startsWith("/sandbox.html") ? security.CSP_SANDBOX : security.CSP_APP.replace("; upgrade-insecure-requests", ""));
   const accepts = String(req.headers["accept-encoding"] || "");
   if (COMPRESSIBLE.has(ext) && body.length > 1024 && accepts.includes("gzip")) {
     res.setHeader("Content-Encoding", "gzip");

@@ -1,4 +1,5 @@
 "use strict";
+const { withStorageShim } = require("../lib/security");
 
 const dbLib = require("../lib/db");
 
@@ -124,7 +125,7 @@ async function handler(req, res) {
       "sandbox allow-scripts allow-forms allow-modals allow-popups allow-downloads"
     );
     res.statusCode = 200;
-    res.end(row.html_content);
+    res.end(withStorageShim(row.html_content));
   } catch (_err) {
     res.statusCode = 500;
     res.setHeader("Content-Type", "text/html; charset=utf-8");

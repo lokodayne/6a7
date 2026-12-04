@@ -61,6 +61,11 @@
 .lk-name.is-flow { background-size: 300% 100% !important; animation: lk-flow 4s linear infinite; }
 .lk-name.is-shine { background-size: 250% 100% !important; animation: lk-flow 2.6s linear infinite; }
 .lk-name.is-glow { animation: lk-glow 1.8s ease-in-out infinite; }
+.lk-name.is-glow[style*="--lk-glow"] { animation-name: lk-glow-c; }
+@keyframes lk-glow-c {
+  0%, 100% { text-shadow: 0 0 3px var(--lk-glow), 0 0 8px color-mix(in srgb, var(--lk-glow) 50%, transparent); }
+  50% { text-shadow: 0 0 8px var(--lk-glow), 0 0 20px var(--lk-glow); }
+}
 @keyframes lk-flow { from { background-position: 0% 50%; } to { background-position: 300% 50%; } }
 @keyframes lk-glow {
   0%, 100% { text-shadow: 0 0 4px #00e5ff, 0 0 10px rgba(0, 229, 255, .5); }
@@ -175,4 +180,58 @@
 
 @media (prefers-reduced-motion: reduce) {
   .lk-deco *, .lk-name, .lk-banner, .lk-bn-fx, .lk-frame, .lk-frame::before, .lk-frame::after { animation: none !important; }
+}
+
+/* ======================= generated frames (lk-frx-*) — colours from --f1/--f2/--f3 ======================= */
+@property --lk-a { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.lk-frx-glow { background: var(--f1); box-shadow: 0 0 18px color-mix(in srgb, var(--f1) 70%, transparent); }
+.lk-frx-duo { background: linear-gradient(135deg, var(--f1), var(--f2), var(--f3)); box-shadow: 0 10px 28px -12px var(--f3); }
+.lk-frx-spin { background: conic-gradient(from var(--lk-a), var(--f1), var(--f2), var(--f3), var(--f1)); animation: lk-frx-spin 4s linear infinite; }
+@keyframes lk-frx-spin { to { --lk-a: 360deg; } }
+.lk-frx-dash { padding: 3px; background: transparent; border: 3px dashed var(--f1); }
+.lk-frx-double { padding: 2px; border: 6px double var(--f1); box-shadow: 0 0 0 2px var(--f3), 0 0 16px color-mix(in srgb, var(--f1) 45%, transparent); }
+.lk-frx-pulse { background: var(--f1); animation: lk-frx-pulse 1.8s ease-in-out infinite; }
+@keyframes lk-frx-pulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--f1) 60%, transparent); } 50% { box-shadow: 0 0 0 7px transparent, 0 0 24px var(--f1); } }
+.lk-frx-dots { padding: 6px; background: radial-gradient(circle, var(--f1) 34%, transparent 38%) 0 0 / 10px 10px, var(--f3); }
+.lk-frx-corners { padding: 6px; background: color-mix(in srgb, var(--f3) 25%, transparent); }
+.lk-frx-corners::before, .lk-frx-corners::after { width: 28px; height: 28px; border: 4px solid var(--f1); }
+.lk-frx-corners::before { left: -2px; top: -2px; border-right: 0; border-bottom: 0; border-radius: 22px 0 0 0; }
+.lk-frx-corners::after { right: -2px; bottom: -2px; border-left: 0; border-top: 0; border-radius: 0 0 22px 0; }
+.lk-frx-shimmer { background: linear-gradient(110deg, var(--f3) 20%, var(--f2) 40%, var(--f1) 50%, var(--f3) 70%) 0 0 / 300% 100%; animation: lk-flow 3.2s linear infinite; }
+.lk-frx-stitch { padding: 7px; background: var(--f1); }
+.lk-frx-stitch::before { inset: 3px; border: 2px dashed var(--f2); border-radius: 19px; }
+
+/* ======================= generated banners (lk-bnx-*) — colours from --b1/--b2/--b3 ======================= */
+.lk-bnx { background: linear-gradient(135deg, var(--b3), var(--b1)); }
+.lk-bnx .lk-bn-fx { position: absolute; inset: 0; pointer-events: none; }
+.lk-bnx-grad { background: linear-gradient(120deg, var(--b3), var(--b1), var(--b2), var(--b1)) 0 0 / 300% 100%; animation: lk-flow 9s linear infinite; }
+.lk-bnx-radial { background: radial-gradient(circle at 30% 120%, var(--b2), var(--b1) 40%, var(--b3) 85%); }
+.lk-bnx-stripes .lk-bn-fx { background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--b2) 35%, transparent) 0 12px, transparent 12px 26px); background-size: 200% 200%; animation: lk-bnx-slide 6s linear infinite; }
+@keyframes lk-bnx-slide { to { background-position: 74px 0; } }
+.lk-bnx-dots .lk-bn-fx { background: radial-gradient(circle, color-mix(in srgb, var(--b2) 70%, transparent) 2.5px, transparent 3px) 0 0 / 18px 18px; animation: lk-bnx-drift 10s linear infinite; }
+@keyframes lk-bnx-drift { to { background-position: 18px 36px; } }
+.lk-bnx-waves .lk-bn-fx { background:
+  radial-gradient(60px 22px at 50% 100%, var(--b2) 98%, transparent) 0 100% / 60px 26px repeat-x,
+  radial-gradient(60px 22px at 50% 100%, color-mix(in srgb, var(--b1) 70%, #fff) 98%, transparent) 30px 100% / 60px 18px repeat-x;
+  opacity: .55; animation: lk-bnx-wave 4s linear infinite; }
+@keyframes lk-bnx-wave { to { background-position: 60px 100%, -30px 100%; } }
+.lk-bnx-grid { background: linear-gradient(180deg, var(--b3), #070b1a); }
+.lk-bnx-grid .lk-bn-fx { top: 40%; background:
+  linear-gradient(var(--b1) 1.5px, transparent 1.5px) 0 0 / 100% 16px,
+  linear-gradient(90deg, var(--b1) 1.5px, transparent 1.5px) 0 0 / 22px 100%;
+  transform: perspective(120px) rotateX(48deg); transform-origin: top; opacity: .7; animation: lk-bnx-grid 2s linear infinite; }
+@keyframes lk-bnx-grid { to { background-position: 0 16px, 0 0; } }
+.lk-bnx-sparkle .lk-bn-fx { background:
+  radial-gradient(1.6px 1.6px at 12% 30%, #fff, transparent), radial-gradient(1.3px 1.3px at 35% 70%, var(--b2), transparent),
+  radial-gradient(2px 2px at 58% 22%, #fff, transparent), radial-gradient(1.4px 1.4px at 80% 60%, var(--b2), transparent),
+  radial-gradient(1.8px 1.8px at 92% 18%, #fff, transparent), radial-gradient(1.2px 1.2px at 25% 85%, #fff, transparent);
+  animation: lk-bnx-twinkle 2.4s ease-in-out infinite alternate; }
+@keyframes lk-bnx-twinkle { from { opacity: .35; } to { opacity: 1; } }
+.lk-bnx-mesh { background:
+  radial-gradient(at 15% 20%, var(--b1) 0, transparent 55%), radial-gradient(at 85% 30%, var(--b2) 0, transparent 50%),
+  radial-gradient(at 50% 100%, var(--b3) 0, transparent 60%), var(--b3); background-size: 160% 160%; animation: lk-bnx-mesh 12s ease-in-out infinite alternate; }
+@keyframes lk-bnx-mesh { to { background-position: 100% 100%; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .lk-frx-spin, .lk-frx-pulse, .lk-frx-shimmer, .lk-bnx, .lk-bnx .lk-bn-fx { animation: none !important; }
 }

@@ -327,18 +327,36 @@ async function handler(req, res) {
       if (!att || !(signed || (await repo.canAccessChannel(currentUser ? currentUser.id : null, att.channel)))) {
         return sendJson(res, 404, { error: "Không tìm thấy tệp." });
       }
-      const m = String(att.dataUrl).match(/^data:([^;,]*)(;base64)?,(.*)$/s);
+      /* data:<mime>[;param=x]*[;base64],<data>  (recorders add ;codecs=opus) */
+      const m = String(att.dataUrl).match(/^data:([^;,]*)((?:;[^;,]*)*?)(;base64)?,(.*)$/s);
       if (!m) return sendJson(res, 404, { error: "Tệp hỏng." });
-      const buf = m[2] ? Buffer.from(m[3], "base64") : Buffer.from(decodeURIComponent(m[3]), "utf8");
-      res.statusCode = 200;
+      const buf = m[3] ? Buffer.from(m[4], "base64") : Buffer.from(decodeURIComponent(m[4]), "utf8");
+      const mime = String(att.mime || m[1] || "").split(";")[0].trim().toLowerCase();
       /* Only plain media renders inline; anything else (html, svg, js...) is forced to download */
-      const safeInline = /^(image\/(png|jpe?g|gif|webp)|audio\/[\w.+-]+|video\/(mp4|webm))$/i.test(att.mime);
-      res.setHeader("Content-Type", safeInline ? att.mime : "application/octet-stream");
-      res.setHeader("Content-Length", buf.length);
+      const safeInline = /^(image\/(png|jpe?g|gif|webp)|audio\/[\w.+-]+|video\/(mp4|webm))$/i.test(mime);
+      res.setHeader("Content-Type", safeInline ? mime : "application/octet-stream");
+      res.setHeader("Accept-Ranges", "bytes");
       res.setHeader("Cache-Control", "private, max-age=31536000, immutable");
       res.setHeader("X-Content-Type-Options", "nosniff");
       res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
       res.setHeader("Content-Disposition", `${safeInline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(att.name)}`);
+      /* Safari only plays audio/video when byte ranges work */
+      const range = String(req.headers.range || "").match(/^bytes=(\d*)-(\d*)$/);
+      if (range && (range[1] || range[2])) {
+        let start = range[1] ? Number(range[1]) : Math.max(0, buf.length - Number(range[2]));
+        let end = range[1] && range[2] ? Math.min(Number(range[2]), buf.length - 1) : buf.length - 1;
+        if (start >= buf.length || start > end) {
+          res.statusCode = 416;
+          res.setHeader("Content-Range", `bytes */${buf.length}`);
+          return res.end();
+        }
+        res.statusCode = 206;
+        res.setHeader("Content-Range", `bytes ${start}-${end}/${buf.length}`);
+        res.setHeader("Content-Length", end - start + 1);
+        return res.end(buf.subarray(start, end + 1));
+      }
+      res.statusCode = 200;
+      res.setHeader("Content-Length", buf.length);
       res.end(buf);
       return;
     }
@@ -419,7 +437,7 @@ async function handler(req, res) {
         att = {
           kind: ["image", "audio", "file"].includes(a.kind) ? a.kind : "file",
           name: String(a.name || "file").slice(0, 120),
-          mime: String(a.mime || "application/octet-stream").slice(0, 80),
+          mime: String(a.mime || "application/octet-stream").split(";")[0].trim().slice(0, 80) || "application/octet-stream",
           size: Math.max(0, Number(a.size) || 0),
           durationSec: Math.max(0, Math.min(300, Number(a.durationSec) || 0)),
           dataUrl

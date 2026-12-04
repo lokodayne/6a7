@@ -3,9 +3,9 @@ import { apiRequest } from "../lib/api";
 import { setMyLook, useLook } from "../app/looks";
 import {
   BANNERS, DECORATIONS, FRAMES, NAME_COLORS, NAME_FONTS, PROFILE_SWATCHES,
-  LookAvatar, LookBanner, LookName, cardStyle, frameClass, nameClass, nameStyle
+  LookAvatar, LookBanner, LookName, cardStyle, frameClass, frameStyle, nameClass, nameStyle
 } from "../ui/cosmetics";
-import { DASH_THEMES, ThemeCanvas } from "./DashTheme";
+import { SCENES, THEME_MOODS, ThemeCanvas, parseTheme } from "./DashTheme";
 import { OAuthButton } from "./OAuthButtons";
 
 /* ---------- image helpers ---------- */
@@ -70,7 +70,49 @@ export function ProfileCard({ user, look, children, compact = false }) {
       </div>
     </div>
   );
-  return frame ? <div className={frame}>{card}</div> : card;
+  return frame ? <div className={frame} style={frameStyle(look)}>{card}</div> : card;
+}
+
+const norm = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase();
+
+/* Search + group filter + random pick for big catalogs */
+function Picker({ items, value, onPick, render, cls = "", noneLabel = "Không" }) {
+  const [q, setQ] = useState("");
+  const [group, setGroup] = useState("");
+  const groups = useMemo(() => [...new Set(items.map((i) => i.group || "Đặc biệt"))], [items]);
+  const shown = useMemo(() => {
+    const nq = norm(q);
+    return items.filter((i) => (!group || (i.group || "Đặc biệt") === group) && (!nq || norm(i.label).includes(nq)));
+  }, [items, q, group]);
+  return (
+    <div className="cz-picker">
+      <div className="cz-pick-bar">
+        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Tìm trong ${items.length} mẫu…`} aria-label="Tìm mẫu" />
+        <button type="button" className="cz-btn" onClick={() => { const it = shown[Math.floor(Math.random() * shown.length)]; if (it) onPick(it.id); }}>🎲 Ngẫu nhiên</button>
+      </div>
+      <div className="cz-groups">
+        <button type="button" className={`cz-group${!group ? " is-on" : ""}`} onClick={() => setGroup("")}>Tất cả <small>{items.length}</small></button>
+        {groups.map((g) => (
+          <button key={g} type="button" className={`cz-group${group === g ? " is-on" : ""}`} onClick={() => setGroup(group === g ? "" : g)}>{g}</button>
+        ))}
+      </div>
+      <div className={`cz-grid ${cls}`}>
+        {!q && !group && (
+          <button type="button" className={`cz-item${!value || value === "none" ? " is-on" : ""}`} onClick={() => onPick("none")} title={noneLabel}>
+            {render({ id: "none", label: noneLabel })}
+            <span className="cz-item-label">{noneLabel}</span>
+          </button>
+        )}
+        {shown.map((it) => (
+          <button key={it.id} type="button" className={`cz-item${value === it.id ? " is-on" : ""}`} onClick={() => onPick(it.id)} title={it.label}>
+            {render(it)}
+            <span className="cz-item-label">{it.label}</span>
+          </button>
+        ))}
+        {!shown.length && <p className="cz-hint">Không tìm thấy mẫu nào.</p>}
+      </div>
+    </div>
+  );
 }
 
 const TABS = [
@@ -183,16 +225,6 @@ export default function Customize({ user, onToast, onPreviewTheme }) {
     }
   };
 
-  const Grid = ({ items, value, onPick, render, cls = "" }) => (
-    <div className={`cz-grid ${cls}`}>
-      {items.map((it) => (
-        <button key={it.id} type="button" className={`cz-item${(value || "none") === it.id ? " is-on" : ""}`} onClick={() => onPick(it.id)} title={it.label}>
-          {render(it)}
-          <span className="cz-item-label">{it.label}</span>
-        </button>
-      ))}
-    </div>
-  );
 
   return (
     <div className="dash-pane cz" data-dash-pane="customize">
@@ -237,9 +269,10 @@ export default function Customize({ user, onToast, onPreviewTheme }) {
 
           {tab === "deco" && (
             <div className="cz-sec">
-              <h4>Trang trí avatar</h4>
-              <Grid
-                items={[{ id: "none", label: "Không" }, ...DECORATIONS]}
+              <h4>Trang trí avatar <small className="cz-count">{DECORATIONS.length} mẫu</small></h4>
+              <Picker
+                cls="is-decos"
+                items={DECORATIONS}
                 value={draft.deco}
                 onPick={(id) => set({ deco: id === "none" ? "" : id })}
                 render={(it) => (
@@ -253,16 +286,16 @@ export default function Customize({ user, onToast, onPreviewTheme }) {
 
           {tab === "frame" && (
             <div className="cz-sec">
-              <h4>Khung hồ sơ</h4>
-              <Grid
+              <h4>Khung hồ sơ <small className="cz-count">{FRAMES.length} mẫu</small></h4>
+              <Picker
                 cls="is-frames"
-                items={[{ id: "none", label: "Không" }, ...FRAMES]}
+                items={FRAMES}
                 value={draft.frame}
                 onPick={(id) => set({ frame: id === "none" ? "" : id })}
                 render={(it) => {
                   const fc = frameClass({ frame: it.id });
                   const inner = <span className="cz-frame-card" style={cardStyle(preview)}><i /><b /><b /></span>;
-                  return <span className="cz-frame-prev">{fc ? <span className={fc}>{inner}</span> : inner}</span>;
+                  return <span className="cz-frame-prev">{fc ? <span className={fc} style={frameStyle({ frame: it.id })}>{inner}</span> : inner}</span>;
                 }}
               />
             </div>
@@ -270,22 +303,24 @@ export default function Customize({ user, onToast, onPreviewTheme }) {
 
           {tab === "name" && (
             <div className="cz-sec">
-              <h4>Phông chữ tên</h4>
-              <div className="cz-chips">
-                {NAME_FONTS.map((f) => (
-                  <button key={f.id} type="button" className={`cz-chip${(draft.nameFont || "none") === f.id ? " is-on" : ""}`} style={{ fontFamily: f.family }} onClick={() => set({ nameFont: f.id === "none" ? "" : f.id })}>
-                    {f.id === "none" ? "Mặc định" : user.displayName || f.label}
-                  </button>
-                ))}
-              </div>
-              <h4>Màu tên</h4>
-              <div className="cz-chips">
-                {NAME_COLORS.map((c) => (
-                  <button key={c.id} type="button" className={`cz-chip is-color${(draft.nameColor || "none") === c.id ? " is-on" : ""}`} onClick={() => set({ nameColor: c.id === "none" ? "" : c.id })}>
-                    <span className={nameClass({ nameColor: c.id })} style={nameStyle({ nameColor: c.id, nameHex: draft.nameHex || "#ff6fb1" })}>{c.label}</span>
-                  </button>
-                ))}
-              </div>
+              <h4>Phông chữ tên <small className="cz-count">{NAME_FONTS.length} phông</small></h4>
+              <Picker
+                cls="is-chips"
+                items={NAME_FONTS.filter((f) => f.id !== "none").map((f) => ({ ...f, group: f.gf && /script|vibes|brush|hand|dancing|pacifico|lobster|charm|ballet|whisper|madi|light|moon|splash|hurricane|comfort|festive|fuggles|gwendolyn|inspiration|birthstone|culpa|meow|lavishly|flowers|tapestry|nautigal|waterfall|smooch|sedgwick|shalimar|estonia|passions|updock|vujahday|square peg|explora|ingrid|babylonica|puppies|twinkle|kolker|grape|imperial|island/i.test(f.label + f.gf) ? "Viết tay" : /mono|code|pixel|tektur|chakra|saira|play$|bungee|unbounded|vina|anton|oswald|big shoulders|stencil/i.test(f.label + (f.gf || "")) ? "Cá tính" : /serif|slab|playfair|lora|merriweather|garamond|prata|yeseva|podkova|roman|taviraj|trirong|pridi|maitree|alegreya/i.test(f.label + (f.gf || "")) ? "Có chân" : "Hiện đại" }))}
+                value={draft.nameFont}
+                onPick={(id) => set({ nameFont: id === "none" ? "" : id })}
+                noneLabel="Mặc định"
+                render={(f) => <span className="cz-font-prev" style={f.id === "none" ? undefined : nameStyle({ nameFont: f.id })}>{user.displayName || "6A7"}</span>}
+              />
+              <h4>Màu tên <small className="cz-count">{NAME_COLORS.length} màu</small></h4>
+              <Picker
+                cls="is-chips"
+                items={NAME_COLORS.filter((c) => c.id !== "none").map((c) => ({ ...c, group: c.id === "custom" ? "Tự chọn" : c.group || "Đặc biệt" }))}
+                value={draft.nameColor}
+                onPick={(id) => set({ nameColor: id === "none" ? "" : id })}
+                noneLabel="Mặc định"
+                render={(c) => <span className={`cz-font-prev ${nameClass({ nameColor: c.id })}`} style={nameStyle({ nameColor: c.id, nameHex: draft.nameHex || "#ff6fb1" })}>{c.id === "custom" ? "🎨 Tự chọn" : user.displayName || c.label}</span>}
+              />
               {draft.nameColor === "custom" && (
                 <label className="cz-color">
                   Chọn màu
@@ -300,16 +335,17 @@ export default function Customize({ user, onToast, onPreviewTheme }) {
 
           {tab === "banner" && (
             <div className="cz-sec">
-              <h4>Banner hồ sơ</h4>
+              <h4>Banner hồ sơ <small className="cz-count">{BANNERS.length} mẫu</small></h4>
               <p className="cz-hint">Chọn banner động có sẵn, hoặc tải ảnh / GIF động của bạn (tối đa ~1.7 MB).</p>
               <div className="cz-avatar-btns">
                 <button type="button" className="cz-btn is-primary" onClick={() => bannerInput.current?.click()}>🖼️ Tải ảnh / GIF</button>
                 {preview.banner === "image" && <button type="button" className="cz-btn" onClick={() => { setPendingBanner(""); set({ banner: "" }); }}>Bỏ ảnh banner</button>}
                 <input ref={bannerInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={(e) => { pick("banner", e.target.files[0]); e.target.value = ""; }} />
               </div>
-              <Grid
+              <Picker
                 cls="is-banners"
-                items={[{ id: "none", label: "Theo màu hồ sơ" }, ...BANNERS]}
+                noneLabel="Theo màu hồ sơ"
+                items={BANNERS}
                 value={pendingBanner ? "image" : draft.banner}
                 onPick={(id) => { if (pendingBanner) setPendingBanner(undefined); set({ banner: id === "none" ? "" : id }); }}
                 render={(it) => <LookBanner look={{ ...preview, banner: it.id === "none" ? "" : it.id }} className="cz-banner-prev" />}
@@ -319,7 +355,7 @@ export default function Customize({ user, onToast, onPreviewTheme }) {
 
           {tab === "colors" && (
             <div className="cz-sec">
-              <h4>Màu hồ sơ</h4>
+              <h4>Màu hồ sơ <small className="cz-count">{PROFILE_SWATCHES.length + 1} mẫu</small></h4>
               <p className="cz-hint">Hai màu tạo nền chuyển sắc cho thẻ hồ sơ của bạn.</p>
               <div className="cz-swatches">
                 <button type="button" className={`cz-swatch is-none${!draft.c1 ? " is-on" : ""}`} onClick={() => set({ c1: "", c2: "" })}>Mặc định</button>
@@ -337,17 +373,38 @@ export default function Customize({ user, onToast, onPreviewTheme }) {
           {tab === "theme" && (
             <div className="cz-sec">
               <h4>Giao diện dashboard</h4>
-              <p className="cz-hint">Hình nền pixel chuyển động, chỉ hiện trong dashboard của bạn. Bấm để xem thử ngay.</p>
-              <div className="cz-grid is-themes">
-                {DASH_THEMES.map((th) => (
-                  <button key={th.id} type="button" className={`cz-theme${(draft.theme || "none") === th.id ? " is-on" : ""}`} onClick={() => set({ theme: th.id === "none" ? "" : th.id })}>
-                    <span className="cz-theme-art">
-                      {th.id === "none" ? <span className="cz-theme-none" /> : <ThemeCanvas theme={th.id} animate={(draft.theme || "none") === th.id} scale={3} />}
-                    </span>
-                    <span className="cz-theme-meta"><b>{th.label}</b><small>{th.tone === "dark" ? "Tối" : "Sáng"}</small></span>
-                  </button>
-                ))}
-              </div>
+              <p className="cz-hint">Hình nền pixel chuyển động cho dashboard và chat của bạn. Bấm để xem thử ngay.</p>
+              {(() => {
+                const cur = parseTheme(draft.theme);
+                const pickScene = (sc) => set({ theme: sc === "none" ? "" : cur.mood && sc !== "none" ? `${sc}-${cur.mood}` : sc });
+                return (
+                  <>
+                    <p className="cz-hint">{SCENES.length} cảnh × {THEME_MOODS.length} phối màu = <b>{SCENES.length * THEME_MOODS.length} giao diện</b>. Giao diện cũng áp dụng cho Chat.</p>
+                    <div className="cz-grid is-themes">
+                      {[{ id: "none", label: "Mặc định", tone: "light" }, ...SCENES].map((th) => (
+                        <button key={th.id} type="button" className={`cz-theme${(cur.scene || "none") === th.id ? " is-on" : ""}`} onClick={() => pickScene(th.id)}>
+                          <span className="cz-theme-art">
+                            {th.id === "none" ? <span className="cz-theme-none" /> : <ThemeCanvas theme={cur.mood ? `${th.id}-${cur.mood}` : th.id} animate={cur.scene === th.id} scale={3} />}
+                          </span>
+                          <span className="cz-theme-meta"><b>{th.label}</b><small>{th.tone === "dark" ? "Tối" : "Sáng"}</small></span>
+                        </button>
+                      ))}
+                    </div>
+                    {cur.scene && cur.scene !== "none" && (
+                      <>
+                        <h4>Phối màu</h4>
+                        <div className="cz-moods">
+                          {THEME_MOODS.map((m) => (
+                            <button key={m.id || "base"} type="button" className={`cz-mood${cur.mood === m.id ? " is-on" : ""}`} onClick={() => set({ theme: m.id ? `${cur.scene}-${m.id}` : cur.scene })}>
+                              <span className="cz-mood-dot" style={{ filter: m.filter || undefined }} />{m.label}
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                  </>
+                );
+              })()}
             </div>
           )}
 

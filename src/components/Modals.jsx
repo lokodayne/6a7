@@ -10,7 +10,7 @@ import {
   triggerShake
 } from "../lib/api";
 import { useLook } from "../app/looks";
-import { LookAvatar, LookBanner, LookName, cardStyle, frameClass } from "../ui/cosmetics";
+import { LookAvatar, LookBanner, LookName, cardStyle, frameClass, frameStyle } from "../ui/cosmetics";
 import { OAuthRow, OrDivider } from "./OAuthButtons";
 
 /* ========================================================================
@@ -379,7 +379,7 @@ export function DiscordProfileModal({
     >
       <div className="hub-modal-backdrop" onClick={onClose} />
       {target && (
-        <div className={`dc-profile-frame ${frame}`}>
+        <div className={`dc-profile-frame ${frame}`} style={frameStyle(look)}>
         <div className={`dc-profile-card${look.c1 ? " has-look-colors" : ""}`} style={cardStyle(look)}>
           <LookBanner look={look} fallback={target.avatarColor || "#1D63DC"} className="dc-profile-banner">
             <button type="button" className="dc-prof-close" aria-label="Đóng hồ sơ" onClick={onClose}>

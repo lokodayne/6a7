@@ -1,6 +1,7 @@
 import React from "react";
 import { useLook } from "../app/looks";
 import { initialsOf } from "../lib/api";
+import { GEN_BANNERS, GEN_DECORATIONS, GEN_FONTS, GEN_FRAMES, GEN_NAME_COLORS, GEN_SWATCHES, ensureFont, genBanner, genDecorationArt, genFrame } from "./cosmeticsGen";
 
 /* ======================================================================
    Catalogs: avatar decorations, profile frames, name fonts & colours,
@@ -9,18 +10,19 @@ import { initialsOf } from "../lib/api";
 
 export const NAME_FONTS = [
   { id: "none", label: "Mặc định", family: "inherit" },
-  { id: "pacifico", label: "Pacifico", family: "'Pacifico', cursive" },
-  { id: "lobster", label: "Lobster", family: "'Lobster', cursive" },
-  { id: "dancing", label: "Dancing", family: "'Dancing Script', cursive" },
-  { id: "bungee", label: "Bungee", family: "'Bungee', sans-serif" },
-  { id: "comfortaa", label: "Comfortaa", family: "'Comfortaa', sans-serif" },
-  { id: "baloo", label: "Baloo", family: "'Baloo 2', sans-serif" },
-  { id: "playfair", label: "Playfair", family: "'Playfair Display', serif" },
-  { id: "patrick", label: "Viết tay", family: "'Patrick Hand', cursive" },
-  { id: "itim", label: "Itim", family: "'Itim', cursive" },
-  { id: "charm", label: "Charm", family: "'Charm', cursive" },
+  { id: "pacifico", label: "Pacifico", family: "'Pacifico', cursive", gf: "Pacifico" },
+  { id: "lobster", label: "Lobster", family: "'Lobster', cursive", gf: "Lobster" },
+  { id: "dancing", label: "Dancing", family: "'Dancing Script', cursive", gf: "Dancing Script:wght@700" },
+  { id: "bungee", label: "Bungee", family: "'Bungee', sans-serif", gf: "Bungee" },
+  { id: "comfortaa", label: "Comfortaa", family: "'Comfortaa', sans-serif", gf: "Comfortaa:wght@700" },
+  { id: "baloo", label: "Baloo", family: "'Baloo 2', sans-serif", gf: "Baloo 2:wght@800" },
+  { id: "playfair", label: "Playfair", family: "'Playfair Display', serif", gf: "Playfair Display:ital,wght@1,800" },
+  { id: "patrick", label: "Viết tay", family: "'Patrick Hand', cursive", gf: "Patrick Hand" },
+  { id: "itim", label: "Itim", family: "'Itim', cursive", gf: "Itim" },
+  { id: "charm", label: "Charm", family: "'Charm', cursive", gf: "Charm:wght@700" },
   { id: "unbounded", label: "Unbounded", family: "'Unbounded', sans-serif" },
-  { id: "mono", label: "Code", family: "'JetBrains Mono', monospace" }
+  { id: "mono", label: "Code", family: "'JetBrains Mono', monospace" },
+  ...GEN_FONTS
 ];
 
 export const NAME_COLORS = [
@@ -40,8 +42,11 @@ export const NAME_COLORS = [
   { id: "rainbow", label: "Cầu vồng ✨", grad: "linear-gradient(90deg,#ff4d5e,#ffb84d,#ffe94d,#4dff88,#4dc3ff,#9b6bff,#ff4d5e)", anim: "flow" },
   { id: "shine", label: "Vàng lấp lánh ✨", grad: "linear-gradient(100deg,#c98a00 20%,#fff6c9 40%,#f5b014 60%,#c98a00 80%)", anim: "shine" },
   { id: "neon", label: "Neon ✨", css: { color: "#7df9ff" }, anim: "glow" },
+  ...GEN_NAME_COLORS,
   { id: "custom", label: "Tự chọn" }
 ];
+const COLOR_MAP = new Map(NAME_COLORS.map((c) => [c.id, c]));
+const FONT_MAP = new Map(NAME_FONTS.map((f) => [f.id, f]));
 
 export const BANNERS = [
   { id: "aurora", label: "Cực quang" },
@@ -55,7 +60,8 @@ export const BANNERS = [
   { id: "snow", label: "Tuyết" },
   { id: "grid", label: "Neon grid" },
   { id: "forest", label: "Rừng sương" },
-  { id: "bubble", label: "Bong bóng" }
+  { id: "bubble", label: "Bong bóng" },
+  ...GEN_BANNERS
 ];
 
 export const FRAMES = [
@@ -70,10 +76,13 @@ export const FRAMES = [
   { id: "pixel", label: "Pixel" },
   { id: "gothic", label: "Gai đêm" },
   { id: "forest", label: "Dây leo" },
-  { id: "rainbow", label: "Cầu vồng" }
+  { id: "rainbow", label: "Cầu vồng" },
+  ...GEN_FRAMES
 ];
+const FRAME_IDS = new Set(FRAMES.map((f) => f.id));
+const BANNER_IDS = new Set(BANNERS.map((b) => b.id));
 
-export const PROFILE_SWATCHES = [
+const BASE_SWATCHES = [
   ["#1d63dc", "#7b2ff7"],
   ["#ff6fb1", "#ffd86f"],
   ["#0f2027", "#2c5364"],
@@ -85,6 +94,7 @@ export const PROFILE_SWATCHES = [
   ["#5f2c82", "#49a09d"],
   ["#141e30", "#243b55"]
 ];
+export const PROFILE_SWATCHES = [...BASE_SWATCHES, ...GEN_SWATCHES.filter(([a, b]) => !BASE_SWATCHES.some(([x, y]) => x === a && y === b))];
 
 /* ---------- Avatar decorations (viewBox 140, avatar circle r=50 at 70,70) ---------- */
 const G = (id, stops) => (
@@ -322,11 +332,12 @@ export const DECORATIONS = [
   { id: "bolt", label: "Tia sét" },
   { id: "bubbles", label: "Bong bóng" },
   { id: "leaf", label: "Vòng lá" },
-  { id: "rainbow", label: "Cầu vồng" }
+  { id: "rainbow", label: "Cầu vồng" },
+  ...GEN_DECORATIONS
 ];
 
 export function Decoration({ id }) {
-  const art = DECOS[id];
+  const art = DECOS[id] || genDecorationArt(id);
   if (!art) return null;
   return (
     <svg className={`lk-deco lk-deco-${id}`} viewBox="0 0 140 140" aria-hidden="true">
@@ -357,9 +368,12 @@ export function LookAvatar({ uid, name, color, size = 40, presence, look: lookPr
 export function nameStyle(look) {
   if (!look) return {};
   const style = {};
-  const font = NAME_FONTS.find((f) => f.id === look.nameFont);
-  if (font && font.id !== "none") style.fontFamily = font.family;
-  const col = NAME_COLORS.find((c) => c.id === look.nameColor);
+  const font = FONT_MAP.get(look.nameFont);
+  if (font && font.id !== "none") {
+    if (font.gf) ensureFont(font.gf);
+    style.fontFamily = font.family;
+  }
+  const col = COLOR_MAP.get(look.nameColor);
   if (look.nameColor === "custom" && look.nameHex) style.color = look.nameHex;
   else if (col && col.css) Object.assign(style, col.css);
   else if (col && col.grad) {
@@ -372,7 +386,7 @@ export function nameStyle(look) {
   return style;
 }
 export function nameClass(look) {
-  const col = look && NAME_COLORS.find((c) => c.id === look.nameColor);
+  const col = look && COLOR_MAP.get(look.nameColor);
   return col && col.anim ? `lk-name is-${col.anim}` : "lk-name";
 }
 export function LookName({ uid, look: lookProp, children, as: Tag = "span", className = "" }) {
@@ -395,7 +409,16 @@ export function LookBanner({ look, fallback = "#1d63dc", className = "", childre
       </div>
     );
   }
-  if (l.banner && BANNERS.some((b) => b.id === l.banner)) {
+  const gb = l.banner && genBanner(l.banner);
+  if (gb) {
+    return (
+      <div className={`lk-banner ${gb.cls} ${className}`} style={gb.style}>
+        <i className="lk-bn-fx" aria-hidden="true" />
+        {children}
+      </div>
+    );
+  }
+  if (l.banner && BANNER_IDS.has(l.banner)) {
     return (
       <div className={`lk-banner lk-bn-${l.banner} ${className}`}>
         <i className="lk-bn-fx" aria-hidden="true" />
@@ -417,5 +440,11 @@ export function cardStyle(look) {
   return { "--lk-c1": look.c1, "--lk-c2": look.c2 || look.c1 };
 }
 export function frameClass(look) {
-  return look && look.frame && FRAMES.some((f) => f.id === look.frame) ? `lk-frame lk-fr-${look.frame}` : "";
+  if (!look || !look.frame || !FRAME_IDS.has(look.frame)) return "";
+  const g = genFrame(look.frame);
+  return g ? g.cls : `lk-frame lk-fr-${look.frame}`;
+}
+export function frameStyle(look) {
+  const g = look && look.frame && genFrame(look.frame);
+  return g ? g.style : undefined;
 }

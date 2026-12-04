@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useToast } from "../context/ToastContext";
 import { apiRequest, validateSlugClient } from "../lib/api";
+import SandboxFrame from "../ui/SandboxFrame";
 
 const CAT_LABELS = {
   all: "Tất cả",
@@ -73,10 +74,11 @@ export function ProjectViewerModal({ projectId, currentUser, onClose, onChanged 
     if (proj.category === "web" || proj.category === "game") {
       return (
         <div>
-          <iframe
+          <SandboxFrame
             title={proj.title}
-            sandbox="allow-scripts allow-forms allow-modals"
-            srcDoc={proj.payloadData}
+            sandbox="allow-scripts allow-forms allow-modals allow-pointer-lock"
+            html={proj.payloadData}
+            autoFocus={false}
             style={{ width: "100%", height: 420, border: "1px solid #cbd5e1", borderRadius: 14, background: "#fff" }}
           />
           {proj.slug && (
@@ -416,7 +418,7 @@ export default function ProjectsHub({ user, projects, onRefresh, onOpenProject }
           </div>
           <div className="eco-grid-2">
             <textarea className="eco-textarea" rows={13} value={pgCode} onChange={(e) => setPgCode(e.target.value)} style={{ fontFamily: "monospace", fontSize: "0.82rem" }} />
-            <iframe title="Live Preview" sandbox="allow-scripts" srcDoc={pgCode} style={{ width: "100%", height: 280, borderRadius: 14, border: "1px solid #cbd5e1", background: "#fff" }} />
+            <SandboxFrame title="Live Preview" sandbox="allow-scripts" html={pgCode} autoFocus={false} style={{ width: "100%", height: 280, borderRadius: 14, border: "1px solid #cbd5e1", background: "#fff" }} />
           </div>
           <button type="submit" className="eco-btn is-primary" style={{ justifySelf: "start" }}>🚀 Xuất bản Dự án Ngay</button>
         </form>

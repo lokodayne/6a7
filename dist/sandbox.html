@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>6A7 sandbox</title>
+<style>html,body{margin:0;height:100%;display:grid;place-items:center;font:14px system-ui,sans-serif;color:#64748b;background:#0b1020}</style></head>
+<body>Đang tải…
+<script>
+/* Runs user / AI made HTML inside a sandboxed iframe (opaque origin, no access to the 6A7
+   session). The parent posts the HTML; storage is swapped for an in-memory copy because
+   sandboxed pages throw on localStorage. */
+(function () {
+  var SHIM = "<script>(function(){function m(){var d={};return{getItem:function(k){k=String(k);return Object.prototype.hasOwnProperty.call(d,k)?d[k]:null},setItem:function(k,v){d[String(k)]=String(v)},removeItem:function(k){delete d[String(k)]},clear:function(){d={}},key:function(i){return Object.keys(d)[i]||null},get length(){return Object.keys(d).length}}}['localStorage','sessionStorage'].forEach(function(n){try{window[n].getItem('x')}catch(e){try{Object.defineProperty(window,n,{value:m(),configurable:true})}catch(_){}}})})();<\/script>";
+  window.addEventListener("message", function onMsg(e) {
+    if (e.source !== window.parent || !e.data || e.data.type !== "6a7-run") return;
+    window.removeEventListener("message", onMsg);
+    var html = String(e.data.html || "");
+    var i = html.search(/<head[^>]*>/i);
+    if (i >= 0) { var j = html.indexOf(">", i) + 1; html = html.slice(0, j) + SHIM + html.slice(j); }
+    else html = SHIM + html;
+    document.open();
+    document.write(html);
+    document.close();
+  });
+  window.parent.postMessage({ type: "6a7-sandbox-ready" }, "*");
+})();
+</script>
+</body></html>

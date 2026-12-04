@@ -5,6 +5,8 @@ import Icon from "./Icons";
 import { useCall, useSpeaking } from "./chat/useCall";
 import ImageViewer, { openChatImage } from "./chat/ImageViewer";
 import { LookAvatar, LookName } from "../ui/cosmetics";
+import { useLook } from "../app/looks";
+import { ThemeCanvas, themeTone } from "./DashTheme";
 import "../styles/chat.css";
 
 const QUICK_EMOJIS = ["😀", "😂", "🥹", "😍", "😎", "🥳", "👍", "👏", "🙌", "🔥", "❤️", "🎉", "📚", "✨", "💯", "🤔"];
@@ -12,6 +14,65 @@ const REACT_EMOJIS = ["👍", "❤️", "😂", "🎉", "🔥"];
 const GROUP_GAP_MS = 5 * 60 * 1000;
 
 const attUrl = (a) => (a ? a.url || a.dataUrl || "" : "");
+/* Voice message player: shows the recorded length even when the file has no duration
+   header (Chrome webm), with seek, speed and a little waveform. */
+const fmtSec = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+function VoiceNote({ src, duration = 0 }) {
+  const ref = useRef(null);
+  const [playing, setPlaying] = useState(false);
+  const [cur, setCur] = useState(0);
+  const [len, setLen] = useState(duration || 0);
+  const [rate, setRate] = useState(1);
+  const [err, setErr] = useState(false);
+  const bars = useMemo(() => {
+    let h = 7;
+    for (const c of String(src).slice(-24)) h = (h * 31 + c.charCodeAt(0)) % 9973;
+    return Array.from({ length: 28 }, (_, i) => 25 + ((h * (i + 3) * 7919) % 70));
+  }, [src]);
+  const toggle = () => {
+    const a = ref.current;
+    if (!a) return;
+    if (a.paused) {
+      document.querySelectorAll("audio.cx-vn-audio").forEach((o) => o !== a && o.pause());
+      a.play().catch(() => setErr(true));
+    } else a.pause();
+  };
+  const seek = (e) => {
+    const a = ref.current;
+    if (!a || !len) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const t = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * len;
+    try { a.currentTime = t; setCur(t); } catch {}
+  };
+  const pct = len ? Math.min(100, (cur / len) * 100) : 0;
+  return (
+    <div className={`cx-vn${playing ? " is-playing" : ""}${err ? " is-err" : ""}`}>
+      <audio
+        ref={ref}
+        className="cx-vn-audio"
+        src={src}
+        preload="metadata"
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onEnded={() => { setPlaying(false); setCur(0); }}
+        onTimeUpdate={(e) => setCur(e.currentTarget.currentTime)}
+        onLoadedMetadata={(e) => { const d = e.currentTarget.duration; if (Number.isFinite(d) && d > 0) setLen(d); }}
+        onError={() => setErr(true)}
+      />
+      <button type="button" className="cx-vn-play" onClick={toggle} aria-label={playing ? "Tạm dừng" : "Phát tin nhắn thoại"}>
+        {playing ? <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M7 5h4v14H7zM13 5h4v14h-4z" /></svg> : <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M8 5v14l11-7z" /></svg>}
+      </button>
+      <div className="cx-vn-wave" onClick={seek} role="slider" aria-label="Tua" aria-valuemin={0} aria-valuemax={Math.round(len)} aria-valuenow={Math.round(cur)} tabIndex={0}
+        onKeyDown={(e) => { const a = ref.current; if (!a) return; if (e.key === "ArrowRight") a.currentTime = Math.min(len, a.currentTime + 3); if (e.key === "ArrowLeft") a.currentTime = Math.max(0, a.currentTime - 3); }}>
+        {bars.map((h, i) => <i key={i} style={{ height: `${h}%` }} className={(i / bars.length) * 100 < pct ? "is-on" : ""} />)}
+      </div>
+      <span className="cx-vn-time">{err ? "Lỗi phát" : fmtSec(playing || cur ? cur : len)}</span>
+      <button type="button" className="cx-vn-rate" onClick={() => { const n = rate === 1 ? 1.5 : rate === 1.5 ? 2 : 1; setRate(n); if (ref.current) ref.current.playbackRate = n; }} aria-label="Tốc độ phát">{rate}x</button>
+      {err && <a className="cx-vn-dl" href={src} download>Tải về</a>}
+    </div>
+  );
+}
+
 const timeOf = (iso) => {
   try {
     return new Date(iso).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
@@ -78,7 +139,7 @@ const Message = memo(function Message({ m, grouped, myId, onReact, onPin, onOpen
             <img src={attUrl(att)} alt={att.name} loading="lazy" decoding="async" />
           </button>
         )}
-        {att?.kind === "audio" && <audio className="cx-att-audio" controls src={attUrl(att)} preload="none" />}
+        {att?.kind === "audio" && <VoiceNote src={attUrl(att)} duration={att.durationSec} />}
         {att?.kind === "file" && (
           <a href={attUrl(att)} download={att.name} className="cx-att-file">
             <Icon name="fileText" size={18} />
@@ -237,37 +298,68 @@ const Composer = memo(function Composer({ placeholder, onSend, onToast, onTyping
   };
 
   const startRec = async () => {
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") return onToast("Trình duyệt không hỗ trợ ghi âm.");
+    if (!window.isSecureContext) return onToast("Ghi âm cần HTTPS.");
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") return onToast("Trình duyệt không hỗ trợ ghi âm. Hãy cập nhật trình duyệt nhé.");
+    let stream;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    } catch (err) {
+      const n = err && err.name;
+      return onToast(
+        n === "NotAllowedError" || n === "SecurityError" ? "Bạn đã chặn micro. Bấm biểu tượng 🔒 cạnh địa chỉ web để cho phép micro nhé."
+          : n === "NotFoundError" ? "Không tìm thấy micro trên máy."
+            : n === "NotReadableError" ? "Micro đang bị ứng dụng khác dùng."
+              : "Không thể truy cập micro."
+      );
+    }
+    try {
       const r = recRef.current;
-      const recorder = new MediaRecorder(stream);
+      /* mp4/aac plays everywhere (incl. iPhone); fall back to webm/opus on browsers that can't record it */
+      const type = ["audio/mp4;codecs=mp4a.40.2", "audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"].find((t) => MediaRecorder.isTypeSupported?.(t)) || "";
+      const recorder = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 48000 });
       Object.assign(r, { recorder, chunks: [], cancel: false, start: Date.now() });
-      recorder.ondataavailable = (ev) => ev.data?.size && r.chunks.push(ev.data);
+      recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size) r.chunks.push(ev.data); };
+      recorder.onerror = () => { onToast("Ghi âm bị lỗi, thử lại nhé."); r.cancel = true; };
       recorder.onstop = () => {
         stream.getTracks().forEach((t) => t.stop());
         window.clearInterval(r.timer);
         setRec(false);
         if (r.cancel || !r.chunks.length) return;
         const dur = Math.max(1, Math.round((Date.now() - r.start) / 1000));
-        const blob = new Blob(r.chunks, { type: recorder.mimeType || "audio/webm" });
+        if (dur < 1) return;
+        const mime = String(recorder.mimeType || r.chunks[0].type || type || "audio/webm").split(";")[0] || "audio/webm";
+        const ext = mime.includes("mp4") ? "m4a" : mime.includes("ogg") ? "ogg" : "webm";
+        const blob = new Blob(r.chunks, { type: mime });
         if (blob.size > 2.2 * 1024 * 1024) return onToast("Ghi âm quá dài (tối đa ~2 MB).");
         const fr = new FileReader();
-        fr.onload = () => onSend({ text: "", attachment: { kind: "audio", name: `ghi-am-${dur}s.webm`, mime: blob.type, size: blob.size, durationSec: dur, dataUrl: String(fr.result) } });
+        fr.onload = () => {
+          const raw = String(fr.result || "");
+          const dataUrl = `data:${mime};base64,${raw.slice(raw.indexOf(",") + 1)}`;
+          onSend({ text: "", attachment: { kind: "audio", name: `ghi-am-${dur}s.${ext}`, mime, size: blob.size, durationSec: dur, dataUrl } });
+        };
         fr.readAsDataURL(blob);
       };
-      recorder.start();
+      recorder.start(1000);
       setRec(true);
       setRecSec(0);
-      r.timer = window.setInterval(() => setRecSec(Math.floor((Date.now() - r.start) / 1000)), 500);
+      r.timer = window.setInterval(() => {
+        const sec = Math.floor((Date.now() - r.start) / 1000);
+        setRecSec(sec);
+        if (sec >= 300 && r.recorder?.state === "recording") r.recorder.stop();
+      }, 500);
+      navigator.vibrate?.(30);
     } catch {
-      onToast("Không thể truy cập micro.");
+      stream.getTracks().forEach((t) => t.stop());
+      onToast("Trình duyệt không ghi âm được, thử Chrome hoặc Safari mới nhất nhé.");
     }
   };
   const stopRec = (cancel) => {
     const r = recRef.current;
     r.cancel = cancel;
-    if (r.recorder && r.recorder.state !== "inactive") r.recorder.stop();
+    if (r.recorder && r.recorder.state !== "inactive") {
+      try { r.recorder.requestData?.(); } catch {}
+      r.recorder.stop();
+    }
   };
   useEffect(() => () => stopRec(true), []);
 
@@ -450,6 +542,9 @@ export default function ChatPage({
   const { showToast } = useToast();
   const toast = useCallback((m) => showToast(m), [showToast]);
   const call = useCall({ user, onError: toast });
+  const myLook = useLook(user && user.id);
+  const [themeOff, setThemeOff] = useState(() => localStorage.getItem("6a7_chat_theme_off") === "1");
+  const chatTheme = !themeOff && myLook.theme ? myLook.theme : "";
 
   const [tab, setTab] = useState("server");
   const [drawer, setDrawer] = useState(false);
@@ -687,7 +782,8 @@ export default function ChatPage({
   }
 
   return (
-    <div className={`cx-app${showMembers ? " has-members" : ""}${drawer ? " drawer-open" : ""}`}>
+    <div className={`cx-app${showMembers ? " has-members" : ""}${drawer ? " drawer-open" : ""}${chatTheme ? ` has-theme is-${themeTone(chatTheme)}` : ""}`}>
+      {chatTheme && <ThemeCanvas key={chatTheme} theme={chatTheme} className="cx-theme-bg" />}
       {/* Rail */}
       <nav className="cx-rail" aria-label="Điều hướng chat">
         <button type="button" className={`cx-rail-btn is-logo${tab === "server" ? " is-active" : ""}`} onClick={() => { setTab("server"); setDrawer(true); }} title="Lớp 6A7">
@@ -841,6 +937,12 @@ export default function ChatPage({
           <button type="button" className="cx-icon-btn" title="Gọi thoại" onClick={() => startCall(callTarget, false)}><Icon name="phone" size={17} /></button>
           <button type="button" className="cx-icon-btn" title="Gọi video" onClick={() => startCall(callTarget, true)}><Icon name="video" size={17} /></button>
           <button type="button" className={`cx-icon-btn${showMembers ? " is-on" : ""}`} title="Thành viên" onClick={() => setShowMembers((v) => !v)}><Icon name="users" size={17} /></button>
+          {myLook.theme && (
+            <button type="button" className={`cx-icon-btn${chatTheme ? " is-on" : ""}`} title={chatTheme ? "Tắt hình nền giao diện" : "Bật hình nền giao diện"}
+              onClick={() => setThemeOff((v) => { localStorage.setItem("6a7_chat_theme_off", v ? "0" : "1"); return !v; })}>
+              <span aria-hidden="true" style={{ fontSize: 16 }}>🌌</span>
+            </button>
+          )}
           <button type="button" className="cx-exit" title="Thoát chat về Dashboard" onClick={() => onNavigate("/dashboard")}>
             <Icon name="logout" size={16} /><span>Thoát</span>
           </button>

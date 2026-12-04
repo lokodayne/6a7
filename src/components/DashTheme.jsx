@@ -56,8 +56,7 @@ function cloud(ctx, x, y, s, col) {
 }
 
 /* ---------------------------- Themes ---------------------------- */
-export const DASH_THEMES = [
-  { id: "none", label: "Mặc định", tone: "light" },
+export const SCENES = [
   { id: "cloud", label: "Mây Trôi", tone: "light" },
   { id: "aurora", label: "Cực Quang", tone: "dark" },
   { id: "koi", label: "Hồ Cá Koi", tone: "dark" },
@@ -71,6 +70,29 @@ export const DASH_THEMES = [
   { id: "snow", label: "Tuyết Rơi", tone: "light" },
   { id: "lantern", label: "Đèn Trời", tone: "dark" },
   { id: "meadow", label: "Đồng Cỏ", tone: "light" }
+];
+
+/* Colour moods: every scene × every mood = 13 × 9 = 117 themes. Applied as a CSS filter
+   on the canvas, so they cost nothing extra to draw. */
+export const THEME_MOODS = [
+  { id: "", label: "Gốc", filter: "" },
+  { id: "dusk", label: "Hoàng hôn", filter: "hue-rotate(-28deg) saturate(1.25)" },
+  { id: "candy", label: "Kẹo ngọt", filter: "hue-rotate(55deg) saturate(1.2)" },
+  { id: "jade", label: "Ngọc bích", filter: "hue-rotate(115deg)" },
+  { id: "dream", label: "Mộng tím", filter: "hue-rotate(200deg) saturate(1.1)" },
+  { id: "rose", label: "Hồng phấn", filter: "hue-rotate(285deg) saturate(1.15)" },
+  { id: "vivid", label: "Rực rỡ", filter: "saturate(1.9) contrast(1.05)" },
+  { id: "retro", label: "Cổ điển", filter: "sepia(.65) saturate(1.2)" },
+  { id: "mono", label: "Trắng đen", filter: "grayscale(1) contrast(1.1)" }
+];
+const MOOD = Object.fromEntries(THEME_MOODS.map((m) => [m.id, m]));
+export function parseTheme(id) {
+  const [scene, mood = ""] = String(id || "").split("-");
+  return { scene, mood: MOOD[mood] ? mood : "" };
+}
+export const DASH_THEMES = [
+  { id: "none", label: "Mặc định", tone: "light", scene: "none", mood: "" },
+  ...SCENES.flatMap((sc) => THEME_MOODS.map((m) => ({ id: m.id ? `${sc.id}-${m.id}` : sc.id, label: m.id ? `${sc.label} · ${m.label}` : sc.label, tone: sc.tone, scene: sc.id, mood: m.id })))
 ];
 
 const SPEC = {
@@ -296,8 +318,9 @@ const SPEC = {
   }
 };
 
-export function ThemeCanvas({ theme, className = "", animate = true, scale = PX }) {
+export function ThemeCanvas({ theme: themeId, className = "", animate = true, scale = PX }) {
   const ref = useRef(null);
+  const { scene: theme, mood } = parseTheme(themeId);
   useEffect(() => {
     const spec = SPEC[theme];
     const canvas = ref.current;
@@ -361,9 +384,11 @@ export function ThemeCanvas({ theme, className = "", animate = true, scale = PX 
     };
   }, [theme, animate, scale]);
   if (!SPEC[theme]) return null;
-  return <canvas ref={ref} className={`dash-theme-canvas ${className}`} aria-hidden="true" />;
+  const filter = MOOD[mood].filter;
+  return <canvas ref={ref} className={`dash-theme-canvas ${className}`} style={filter ? { filter } : undefined} aria-hidden="true" />;
 }
 
 export function themeTone(id) {
-  return (DASH_THEMES.find((x) => x.id === id) || DASH_THEMES[0]).tone;
+  const { scene } = parseTheme(id);
+  return (SCENES.find((x) => x.id === scene) || { tone: "light" }).tone;
 }

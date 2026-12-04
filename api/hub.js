@@ -170,7 +170,7 @@ async function handler(req, res) {
     }
 
     /* ---------- Chat: edit, recall, moderators, mutes ---------- */
-    if (pathname === "/api/messages/edit" || pathname === "/api/messages/recall" || pathname === "/api/chat/mods" || pathname === "/api/chat/mute") {
+    if (pathname === "/api/messages/edit" || pathname === "/api/messages/recall" || pathname === "/api/chat/mods" || pathname === "/api/chat/mute" || pathname === "/api/chat/badwords") {
       const handled = await chatx.handleChatX({ req, res, pathname, method, repo, currentUser, readJsonBody, sendJson, ADMIN_USERNAME: dbLib.ADMIN_USERNAME, background });
       if (handled) return;
     }
@@ -439,7 +439,7 @@ async function handler(req, res) {
       if (!(await repo.canAccessChannel(currentUser.id, channel))) {
         return sendJson(res, 403, { error: "Bạn không có quyền nhắn tin trong kênh hoặc nhóm này." });
       }
-      const text = String(body.text || "").trim().slice(0, 1500);
+      let text = String(body.text || "").trim().slice(0, 1500);
       let att = null;
 
       if (body.attachment && typeof body.attachment === "object") {
@@ -460,6 +460,7 @@ async function handler(req, res) {
       if (!text && !att) return sendJson(res, 400, { error: "Tin nhắn không được để trống." });
       const prep = await chatx.prepareSend(repo, currentUser, channel, { text, replyTo: body.replyTo }, { ADMIN_USERNAME: dbLib.ADMIN_USERNAME });
       if (prep.error) return sendJson(res, 403, { error: prep.error });
+      text = prep.text;
 
       const id = `msg-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`;
       const now = new Date().toISOString();
@@ -502,6 +503,7 @@ async function handler(req, res) {
           pinned: false,
           attachment: att,
           createdAt: now,
+          ...(prep.censored ? { censored: true } : {}),
           ...(prep.replyTo ? { replyTo: prep.replyTo } : {}),
           ...(prep.mentions.ids.length ? { mentions: prep.mentions.ids } : {}),
           ...(prep.mentions.all ? { mentionAll: true } : {})

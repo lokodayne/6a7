@@ -399,3 +399,23 @@ button.cx-att-img { padding: 0; border: 0; cursor: zoom-in; }
   .cx-member-more { opacity: 1; }
   .cx-msg-tools { flex-wrap: wrap; max-width: calc(100% - 24px); }
 }
+
+/* ---------- Bad-word list editor ---------- */
+.cx-modal-back { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 16px; background: rgba(8, 15, 30, 0.55); backdrop-filter: blur(3px); animation: cx-fade 0.15s ease; }
+@keyframes cx-fade { from { opacity: 0; } }
+.cx-modal { width: min(560px, 100%); max-height: min(640px, 92vh); display: flex; flex-direction: column; gap: 12px; padding: 18px; border-radius: 16px; background: var(--cx-panel); color: var(--cx-ink); border: 1px solid var(--cx-line); box-shadow: 0 30px 60px -20px rgba(0, 0, 0, 0.5); }
+.cx-modal header { display: flex; align-items: flex-start; gap: 10px; }
+.cx-modal h3 { margin: 0 0 4px; font-size: 1.1rem; }
+.cx-modal header p { margin: 0; font-size: 0.84rem; color: var(--cx-ink-3); line-height: 1.45; }
+.cx-modal header > div { flex: 1; }
+.cx-bw-add, .cx-bw-bar { display: flex; gap: 8px; align-items: center; }
+.cx-bw-add input, .cx-bw-bar input { flex: 1; min-width: 0; height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--cx-line); background: var(--cx-hover); color: var(--cx-ink); font: inherit; font-size: 0.88rem; outline: none; }
+.cx-bw-add input:focus, .cx-bw-bar input:focus { border-color: var(--cx-acc); }
+.cx-bw-bar small { color: var(--cx-ink-3); white-space: nowrap; }
+.cx-bw-list { flex: 1; min-height: 120px; overflow-y: auto; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; padding: 10px; border-radius: 12px; background: var(--cx-hover); }
+.cx-bw-chip { display: inline-flex; align-items: center; gap: 2px; height: 28px; padding: 0 4px 0 10px; border-radius: 999px; background: var(--cx-panel); border: 1px solid var(--cx-line); font-size: 0.84rem; }
+.cx-bw-chip.is-custom { border-color: color-mix(in srgb, #e11d48 50%, var(--cx-line)); background: color-mix(in srgb, #e11d48 10%, var(--cx-panel)); }
+.cx-bw-chip button { width: 22px; height: 22px; border: 0; border-radius: 50%; background: none; color: var(--cx-ink-3); cursor: pointer; font-size: 1rem; line-height: 1; }
+.cx-bw-chip button:hover { background: color-mix(in srgb, #e11d48 18%, transparent); color: #e11d48; }
+.cx-bw-empty { margin: 8px; color: var(--cx-ink-3); font-size: 0.86rem; }
+.cx-modal footer { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

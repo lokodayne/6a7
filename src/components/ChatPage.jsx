@@ -622,6 +622,85 @@ const Composer = memo(function Composer({ placeholder, onSend, onToast, onTyping
   );
 });
 
+/* ---------------- Bad-word list editor (admin / teachers) ---------------- */
+function BadWordsModal({ onClose, onToast }) {
+  const [words, setWords] = useState(null);
+  const [defaults, setDefaults] = useState([]);
+  const [input, setInput] = useState("");
+  const [q, setQ] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  useEffect(() => {
+    apiRequest("/api/chat/badwords").then((r) => { setWords(r.words); setDefaults(r.defaults || []); }).catch((e) => { onToast(e.message); onClose(); });
+  }, [onClose, onToast]);
+  useEffect(() => {
+    const k = (e) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onClose]);
+  const add = (e) => {
+    e.preventDefault();
+    const fresh = input.split(/[,\n]/).map((w) => w.trim().toLowerCase()).filter((w) => w.length >= 2 && !words.includes(w));
+    if (!fresh.length) return setInput("");
+    setWords((w) => [...fresh, ...w]);
+    setInput("");
+    setDirty(true);
+  };
+  const remove = (w) => { setWords((l) => l.filter((x) => x !== w)); setDirty(true); };
+  const save = async (reset) => {
+    if (reset && !window.confirm("Khôi phục danh sách từ cấm mặc định? Các từ bạn tự thêm sẽ mất.")) return;
+    setSaving(true);
+    try {
+      const r = await apiRequest("/api/chat/badwords", { method: "POST", body: reset ? { reset: true } : { words } });
+      setWords(r.words);
+      setDirty(false);
+      onToast(reset ? "Đã khôi phục danh sách mặc định." : `Đã lưu ${r.words.length} từ cấm ✅`);
+    } catch (err) { onToast(err.message); }
+    setSaving(false);
+  };
+  const shown = (words || []).filter((w) => !q || w.includes(q.toLowerCase()));
+  return (
+    <div className="cx-modal-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="cx-modal cx-bw" role="dialog" aria-label="Danh sách từ cấm">
+        <header>
+          <div>
+            <h3>🚫 Danh sách từ cấm</h3>
+            <p>Tin nhắn chứa các từ này sẽ tự động bị che thành <b>****</b>. Bắt được cả kiểu viết lách như “d.u.m.e”, “duuume”, “D U M E”.</p>
+          </div>
+          <button type="button" className="cx-icon-btn" onClick={onClose} aria-label="Đóng"><Icon name="x" size={16} /></button>
+        </header>
+        {!words ? <p className="cx-bw-empty">Đang tải…</p> : (
+          <>
+            <form className="cx-bw-add" onSubmit={add}>
+              <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Thêm từ (nhiều từ cách nhau bằng dấu phẩy)" maxLength={400} autoFocus />
+              <button type="submit" className="cx-btn is-sm" disabled={!input.trim()}>Thêm</button>
+            </form>
+            <div className="cx-bw-bar">
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="🔍 Tìm trong danh sách" />
+              <small>{words.length} từ{dirty ? " · chưa lưu" : ""}</small>
+            </div>
+            <div className="cx-bw-list">
+              {shown.map((w) => (
+                <span key={w} className={`cx-bw-chip${defaults.includes(w) ? "" : " is-custom"}`}>
+                  {w}
+                  <button type="button" onClick={() => remove(w)} aria-label={`Bỏ ${w}`}>×</button>
+                </span>
+              ))}
+              {!shown.length && <p className="cx-bw-empty">Không có từ nào.</p>}
+            </div>
+            <footer>
+              <button type="button" className="cx-btn is-sm is-ghost" onClick={() => save(true)} disabled={saving}>Khôi phục mặc định</button>
+              <span className="cx-grow" />
+              <button type="button" className="cx-btn is-sm is-ghost" onClick={onClose}>Đóng</button>
+              <button type="button" className="cx-btn is-sm" onClick={() => save(false)} disabled={saving || !dirty}>{saving ? "Đang lưu…" : "Lưu thay đổi"}</button>
+            </footer>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /* ---------------- "Ai đó đang soạn tin…" ---------------- */
 function TypingIndicator({ names }) {
   if (!names.length) return <div className="cx-typing" aria-hidden="true" />;
@@ -760,6 +839,8 @@ export default function ChatPage({
   const [ignoredCalls, setIgnoredCalls] = useState({});
   const [replyTo, setReplyTo] = useState(null);
   const [modMenu, setModMenu] = useState("");
+  const [badWordsOpen, setBadWordsOpen] = useState(false);
+  const closeBadWords = useCallback(() => setBadWordsOpen(false), []);
   const perms = chatPerms || { canModerate: false, canManageMods: false, isMod: false, mods: [], mutes: {}, myMuteUntil: 0 };
 
   useEffect(() => {
@@ -839,7 +920,8 @@ export default function ChatPage({
       setPending((p) => [...p, temp]);
       try {
         const res = await apiRequest("/api/messages", { method: "POST", body: { channel: ch, text, attachment, replyTo: reply ? reply.id : "" } });
-        setPending((p) => p.map((x) => (x.id === tempId ? { ...x, serverId: res.message.id } : x)));
+        setPending((p) => p.map((x) => (x.id === tempId ? { ...x, serverId: res.message.id, text: res.message.text } : x)));
+        if (res.message.censored) toast("Tin nhắn có từ ngữ không phù hợp nên đã bị che ****");
         await onRefresh();
       } catch (err) {
         setPending((p) => p.filter((x) => x.id !== tempId));
@@ -880,7 +962,8 @@ export default function ChatPage({
   const editMsg = useCallback(
     async (m, text) => {
       try {
-        await apiRequest("/api/messages/edit", { method: "POST", body: { channel: channelRef.current, messageId: m.id, text } });
+        const r = await apiRequest("/api/messages/edit", { method: "POST", body: { channel: channelRef.current, messageId: m.id, text } });
+        if (r.censored) toast("Tin nhắn có từ ngữ không phù hợp nên đã bị che ****");
         await onRefresh();
         return true;
       } catch (err) {
@@ -892,7 +975,7 @@ export default function ChatPage({
   );
   const recallMsg = useCallback(
     async (m) => {
-      const mine = m.authorId === user.id;
+      const mine = m.authorId === user?.id;
       const ok = window.confirm(mine ? "Thu hồi tin nhắn này? Mọi người sẽ không xem được nội dung nữa." : `Xóa tin nhắn của ${m.displayName || m.username}? (quyền quản trị viên)`);
       if (!ok) return;
       try {
@@ -903,7 +986,7 @@ export default function ChatPage({
         toast(err.message);
       }
     },
-    [user.id, onRefresh, toast]
+    [user?.id, onRefresh, toast]
   );
   const setMod = async (m, on) => {
     setModMenu("");
@@ -924,16 +1007,16 @@ export default function ChatPage({
   const nameSet = useMemo(() => new Set(members.map((u) => String(u.username || "").toLowerCase())), [members]);
   const mentionables = useMemo(() => {
     const base = activeGroup ? activeGroup.members : activeDm ? [activeDm.user] : members;
-    return base.filter((u) => u.id !== user.id);
-  }, [activeGroup, activeDm, members, user.id]);
-  const myName = String(user.username || "").toLowerCase();
+    return base.filter((u) => u.id !== user?.id);
+  }, [activeGroup, activeDm, members, user?.id]);
+  const myName = String(user?.username || "").toLowerCase();
 
   const cancelReply = useCallback(() => setReplyTo(null), []);
   const memberRow = (m, off) => {
     const modOf = perms.mods.includes(m.id);
     const mutedTill = perms.mutes?.[m.id]?.until || 0;
     const protectedUser = m.isAdmin || m.role === "teacher";
-    const canAct = m.id !== user.id && (perms.canManageMods || (perms.isMod && !protectedUser));
+    const canAct = m.id !== user?.id && (perms.canManageMods || (perms.isMod && !protectedUser));
     return (
       <div key={m.id} className={`cx-member-wrap${modMenu === m.id ? " is-open" : ""}`}>
         <button type="button" className={`cx-member${off ? " is-off" : ""}`} onClick={() => onOpenProfile(m)}>
@@ -1236,6 +1319,9 @@ export default function ChatPage({
           </label>
           <button type="button" className="cx-icon-btn" title="Gọi thoại" onClick={() => startCall(callTarget, false)}><Icon name="phone" size={17} /></button>
           <button type="button" className="cx-icon-btn" title="Gọi video" onClick={() => startCall(callTarget, true)}><Icon name="video" size={17} /></button>
+          {perms.canManageMods && (
+            <button type="button" className="cx-icon-btn" title="Danh sách từ cấm" onClick={() => setBadWordsOpen(true)}>🚫</button>
+          )}
           <button type="button" className={`cx-icon-btn${showMembers ? " is-on" : ""}`} title="Thành viên" onClick={() => setShowMembers((v) => !v)}><Icon name="users" size={17} /></button>
           {myLook.theme && (
             <button type="button" className={`cx-icon-btn${chatTheme ? " is-on" : ""}`} title={chatTheme ? "Tắt hình nền giao diện" : "Bật hình nền giao diện"}
@@ -1296,6 +1382,7 @@ export default function ChatPage({
           callCounts={callCounts}
           emptyText={search ? "Không có tin nhắn phù hợp." : `Đây là khởi đầu của ${icon}${heading}. Hãy gửi lời chào!`}
         />
+        {badWordsOpen && <BadWordsModal onClose={closeBadWords} onToast={toast} />}
         <TypingIndicator names={typing.map((t) => t.name)} />
         <ImageViewer />
         <Composer

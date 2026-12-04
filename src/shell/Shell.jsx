@@ -7,6 +7,15 @@ import { useSite } from "../app/SiteDataContext";
 import { Avatar, IconButton } from "../ui/primitives";
 import { useMagnetic } from "../ui/motion";
 import { sfx } from "./audio";
+import { useLook } from "../app/looks";
+import { LookAvatar, LookName } from "../ui/cosmetics";
+
+/* Uses the member's own photo + decoration when they set one in the dashboard */
+function UserAvatar({ user, mediaId, size, ring }) {
+  const look = useLook(user.id);
+  if (look.avatar || look.deco) return <LookAvatar uid={user.id} name={user.displayName || user.username} color={user.avatarColor} size={size} deco={size >= 40} />;
+  return <Avatar name={user.displayName || user.username} mediaId={mediaId} size={size} ring={ring} />;
+}
 
 export const NAV = [
   { href: "/", section: "home", icon: "home", vi: "Trang chủ", en: "Home" },
@@ -127,13 +136,13 @@ function AccountMenu({ user, onOpenAuth, onOpenProfile, onLogout, L }) {
   return (
     <div className="sh-account" ref={ref}>
       <button type="button" className="sh-account-btn" aria-expanded={open} aria-label={L("Tài khoản", "Account")} onClick={() => setOpen((v) => !v)}>
-        <Avatar name={user.displayName || user.username} mediaId={site.accounts[user.id]} size={34} ring />
+        <UserAvatar user={user} mediaId={site.accounts[user.id]} size={34} ring />
       </button>
       <div className={`sh-more-panel sh-account-panel${open ? " is-open" : ""}`} role="menu">
         <div className="sh-account-head">
-          <Avatar name={user.displayName || user.username} mediaId={site.accounts[user.id]} size={44} />
+          <UserAvatar user={user} mediaId={site.accounts[user.id]} size={44} />
           <div>
-            <strong>{user.displayName}</strong>
+            <LookName uid={user.id} as="strong">{user.displayName}</LookName>
             <small>@{user.username}</small>
           </div>
         </div>

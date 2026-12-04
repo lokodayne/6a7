@@ -9,6 +9,9 @@ import {
   setStoredToken,
   triggerShake
 } from "../lib/api";
+import { useLook } from "../app/looks";
+import { LookAvatar, LookBanner, LookName, cardStyle, frameClass } from "../ui/cosmetics";
+import { OAuthRow, OrDivider } from "./OAuthButtons";
 
 /* ========================================================================
    1. Fullscreen Lightbox Modal
@@ -221,6 +224,9 @@ export function AuthModal({ open, initialMode, onClose, onAuthSuccess }) {
           </button>
         </div>
 
+        <OAuthRow onError={(m) => setFeedback(m)} />
+        <OrDivider text={mode === "register" ? "hoặc tạo tài khoản 6A7" : "hoặc dùng tài khoản 6A7"} />
+
         <form id="auth-form" className="auth-form" autoComplete="on" onSubmit={handleSubmit}>
           {mode === "register" && (
             <>
@@ -325,6 +331,8 @@ export function DiscordProfileModal({
   });
 
   const isSelf = Boolean(target && currentUser && target.id === currentUser.id);
+  const look = useLook(target && target.id);
+  const frame = frameClass(look);
 
   useEffect(() => {
     if (target) {
@@ -371,18 +379,16 @@ export function DiscordProfileModal({
     >
       <div className="hub-modal-backdrop" onClick={onClose} />
       {target && (
-        <div className="dc-profile-card">
-          <div className="dc-profile-banner" style={{ background: target.avatarColor || "#1D63DC" }}>
+        <div className={`dc-profile-frame ${frame}`}>
+        <div className={`dc-profile-card${look.c1 ? " has-look-colors" : ""}`} style={cardStyle(look)}>
+          <LookBanner look={look} fallback={target.avatarColor || "#1D63DC"} className="dc-profile-banner">
             <button type="button" className="dc-prof-close" aria-label="Đóng hồ sơ" onClick={onClose}>
               ✕
             </button>
-          </div>
+          </LookBanner>
           <div className="dc-profile-top">
             <div className="dc-profile-avatar-wrap">
-              <span className="dc-avatar dc-avatar-xl" style={{ background: target.avatarColor || "#1D63DC" }}>
-                {initialsOf(target.displayName || target.username)}
-              </span>
-              <span className={`dc-presence-dot is-${target.presence || "online"}`} />
+              <LookAvatar uid={target.id} name={target.displayName || target.username} color={target.avatarColor} size={84} presence={target.presence || "online"} className="dc-look-av" />
             </div>
             {target.customStatus && (
               <div className="dc-status-bubble">
@@ -391,7 +397,7 @@ export function DiscordProfileModal({
             )}
           </div>
           <div className="dc-profile-body">
-            <h3 className="dc-prof-name">{target.displayName}</h3>
+            <h3 className="dc-prof-name"><LookName uid={target.id}>{target.displayName}</LookName></h3>
             <div className="dc-prof-sub">
               <span>@{target.username}</span>
               {target.pronouns && <span>• {target.pronouns}</span>}
@@ -508,6 +514,7 @@ export function DiscordProfileModal({
               </div>
             )}
           </div>
+        </div>
         </div>
       )}
     </div>

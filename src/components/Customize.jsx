@@ -1,0 +1,377 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { apiRequest } from "../lib/api";
+import { setMyLook, useLook } from "../app/looks";
+import {
+  BANNERS, DECORATIONS, FRAMES, NAME_COLORS, NAME_FONTS, PROFILE_SWATCHES,
+  LookAvatar, LookBanner, LookName, cardStyle, frameClass, nameClass, nameStyle
+} from "../ui/cosmetics";
+import { DASH_THEMES, ThemeCanvas } from "./DashTheme";
+import { OAuthButton } from "./OAuthButtons";
+
+/* ---------- image helpers ---------- */
+function readFile(file) {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onload = () => resolve(String(fr.result));
+    fr.onerror = reject;
+    fr.readAsDataURL(file);
+  });
+}
+function loadImg(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+async function toAvatar(file) {
+  const img = await loadImg(await readFile(file));
+  const s = Math.min(img.width, img.height);
+  const c = document.createElement("canvas");
+  c.width = c.height = 320;
+  c.getContext("2d").drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 320, 320);
+  const webp = c.toDataURL("image/webp", 0.86);
+  return webp.startsWith("data:image/webp") ? webp : c.toDataURL("image/jpeg", 0.88);
+}
+async function toBanner(file) {
+  const raw = await readFile(file);
+  /* animated GIFs are kept as-is so they still move */
+  if (file.type === "image/gif" && raw.length < 2.3 * 1024 * 1024) return raw;
+  const img = await loadImg(raw);
+  const W = 1200;
+  const H = 420;
+  const scale = Math.max(W / img.width, H / img.height);
+  const c = document.createElement("canvas");
+  c.width = W;
+  c.height = H;
+  const dw = img.width * scale;
+  const dh = img.height * scale;
+  c.getContext("2d").drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+  const webp = c.toDataURL("image/webp", 0.85);
+  return webp.startsWith("data:image/webp") ? webp : c.toDataURL("image/jpeg", 0.86);
+}
+
+/* ---------- the profile card (also used by the profile popup) ---------- */
+export function ProfileCard({ user, look, children, compact = false }) {
+  const frame = frameClass(look);
+  const card = (
+    <div className={`lk-card${look && look.c1 ? " has-colors" : ""}${compact ? " is-compact" : ""}`} style={cardStyle(look)}>
+      <LookBanner look={look} fallback={user.avatarColor || "#1d63dc"} className="lk-card-banner" />
+      <div className="lk-card-top">
+        <LookAvatar uid={user.id} look={look} name={user.displayName || user.username} color={user.avatarColor} size={compact ? 72 : 88} presence={user.presence || "online"} className="lk-card-av" />
+      </div>
+      <div className="lk-card-body">
+        <h3 className="lk-card-name">
+          <span className={nameClass(look)} style={nameStyle(look)}>{user.displayName || user.username}</span>
+        </h3>
+        <p className="lk-card-user">@{user.username}{user.pronouns ? ` • ${user.pronouns}` : ""}</p>
+        {children}
+      </div>
+    </div>
+  );
+  return frame ? <div className={frame}>{card}</div> : card;
+}
+
+const TABS = [
+  { id: "avatar", label: "Ảnh đại diện", icon: "🖼️" },
+  { id: "deco", label: "Trang trí avatar", icon: "✨" },
+  { id: "frame", label: "Khung hồ sơ", icon: "🪞" },
+  { id: "name", label: "Tên", icon: "🔤" },
+  { id: "banner", label: "Banner", icon: "🌅" },
+  { id: "colors", label: "Màu hồ sơ", icon: "🎨" },
+  { id: "theme", label: "Giao diện", icon: "🌌" },
+  { id: "links", label: "Liên kết", icon: "🔗" }
+];
+
+export default function Customize({ user, onToast, onPreviewTheme }) {
+  const saved = useLook(user.id);
+  const [draft, setDraft] = useState(saved);
+  const [tab, setTab] = useState("avatar");
+  const [pendingAvatar, setPendingAvatar] = useState(undefined);
+  const [pendingBanner, setPendingBanner] = useState(undefined);
+  const [saving, setSaving] = useState(false);
+  const [meta, setMeta] = useState({ links: {}, providers: {} });
+  const avatarInput = useRef(null);
+  const bannerInput = useRef(null);
+
+  useEffect(() => {
+    apiRequest("/api/looks/me").then((r) => {
+      setMeta({ links: r.links || {}, providers: r.providers || {} });
+      if (r.look) {
+        setMyLook(user.id, r.look);
+        setDraft(r.look);
+      }
+    }).catch(() => {});
+  }, [user.id]);
+
+  useEffect(() => () => onPreviewTheme?.(null), [onPreviewTheme]);
+
+  const set = (patch) => setDraft((d) => {
+    const next = { ...d, ...patch };
+    if (patch.theme !== undefined) onPreviewTheme?.(patch.theme);
+    return next;
+  });
+
+  const preview = useMemo(() => {
+    const p = { ...draft };
+    if (pendingAvatar !== undefined) p.avatar = pendingAvatar || "";
+    if (pendingBanner !== undefined) {
+      if (pendingBanner) {
+        p.bannerImg = pendingBanner;
+        p.banner = "image";
+      } else if (p.banner === "image") delete p.banner;
+    }
+    return p;
+  }, [draft, pendingAvatar, pendingBanner]);
+
+  const dirty = pendingAvatar !== undefined || pendingBanner !== undefined ||
+    ["frame", "deco", "nameFont", "nameColor", "nameHex", "banner", "theme", "c1", "c2"].some((k) => (draft[k] || "") !== (saved[k] || ""));
+
+  const pick = async (kind, file) => {
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) return onToast("Chỉ hỗ trợ ảnh PNG, JPG, WEBP hoặc GIF.");
+    try {
+      if (kind === "avatar") setPendingAvatar(await toAvatar(file));
+      else {
+        const data = await toBanner(file);
+        if (data.length > 2.3 * 1024 * 1024) return onToast("Ảnh GIF quá nặng, chọn ảnh dưới 1.7 MB nhé.");
+        setPendingBanner(data);
+      }
+    } catch {
+      onToast("Không đọc được ảnh này.");
+    }
+  };
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      const body = {};
+      for (const k of ["frame", "deco", "nameFont", "nameColor", "theme"]) body[k] = draft[k] || "none";
+      for (const k of ["c1", "c2", "nameHex"]) body[k] = draft[k] || "";
+      body.banner = pendingBanner ? "image" : draft.banner || "none";
+      if (pendingAvatar !== undefined) body.avatarData = pendingAvatar || "";
+      if (pendingBanner !== undefined) body.bannerData = pendingBanner || "";
+      const r = await apiRequest("/api/looks/me", { method: "PUT", body });
+      setMyLook(user.id, r.look);
+      setDraft(r.look);
+      setPendingAvatar(undefined);
+      setPendingBanner(undefined);
+      onPreviewTheme?.(null);
+      onToast("✨ Đã lưu giao diện hồ sơ!");
+    } catch (err) {
+      onToast(err.message || "Lưu thất bại.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const reset = () => {
+    setDraft(saved);
+    setPendingAvatar(undefined);
+    setPendingBanner(undefined);
+    onPreviewTheme?.(null);
+  };
+
+  const unlink = async (provider) => {
+    try {
+      await apiRequest("/api/auth/oauth/unlink", { method: "POST", body: { provider } });
+      setMeta((m) => ({ ...m, links: { ...m.links, [provider]: false } }));
+      onToast("Đã gỡ liên kết.");
+    } catch (err) {
+      onToast(err.message);
+    }
+  };
+
+  const Grid = ({ items, value, onPick, render, cls = "" }) => (
+    <div className={`cz-grid ${cls}`}>
+      {items.map((it) => (
+        <button key={it.id} type="button" className={`cz-item${(value || "none") === it.id ? " is-on" : ""}`} onClick={() => onPick(it.id)} title={it.label}>
+          {render(it)}
+          <span className="cz-item-label">{it.label}</span>
+        </button>
+      ))}
+    </div>
+  );
+
+  return (
+    <div className="dash-pane cz" data-dash-pane="customize">
+      <div className="cz-layout">
+        <aside className="cz-preview">
+          <p className="cz-kicker">Xem trước</p>
+          <ProfileCard user={user} look={preview}>
+            {user.customStatus && <p className="lk-card-status">{user.customStatus}</p>}
+            {user.bio && <p className="lk-card-bio">{user.bio}</p>}
+          </ProfileCard>
+          <div className="cz-actions">
+            <button type="button" className="cz-save" disabled={!dirty || saving} onClick={save}>
+              {saving ? "Đang lưu…" : dirty ? "Lưu thay đổi" : "Đã lưu ✓"}
+            </button>
+            {dirty && <button type="button" className="cz-reset" onClick={reset}>Hoàn tác</button>}
+          </div>
+        </aside>
+
+        <section className="cz-panel">
+          <div className="cz-tabs" role="tablist">
+            {TABS.map((t) => (
+              <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={`cz-tab${tab === t.id ? " is-on" : ""}`} onClick={() => setTab(t.id)}>
+                <span aria-hidden="true">{t.icon}</span> {t.label}
+              </button>
+            ))}
+          </div>
+
+          {tab === "avatar" && (
+            <div className="cz-sec">
+              <h4>Đổi ảnh đại diện</h4>
+              <p className="cz-hint">Ảnh được cắt vuông và thu nhỏ tự động. Ảnh GIF sẽ đứng yên.</p>
+              <div className="cz-avatar-row">
+                <LookAvatar uid={user.id} look={preview} name={user.displayName} color={user.avatarColor} size={112} />
+                <div className="cz-avatar-btns">
+                  <button type="button" className="cz-btn is-primary" onClick={() => avatarInput.current?.click()}>📷 Chọn ảnh</button>
+                  {(preview.avatar || pendingAvatar) && <button type="button" className="cz-btn" onClick={() => setPendingAvatar("")}>Xóa ảnh</button>}
+                </div>
+                <input ref={avatarInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={(e) => { pick("avatar", e.target.files[0]); e.target.value = ""; }} />
+              </div>
+            </div>
+          )}
+
+          {tab === "deco" && (
+            <div className="cz-sec">
+              <h4>Trang trí avatar</h4>
+              <Grid
+                items={[{ id: "none", label: "Không" }, ...DECORATIONS]}
+                value={draft.deco}
+                onPick={(id) => set({ deco: id === "none" ? "" : id })}
+                render={(it) => (
+                  <span className="cz-deco-prev">
+                    <LookAvatar uid={user.id} look={{ ...preview, deco: it.id === "none" ? "" : it.id }} name={user.displayName} color={user.avatarColor} size={54} />
+                  </span>
+                )}
+              />
+            </div>
+          )}
+
+          {tab === "frame" && (
+            <div className="cz-sec">
+              <h4>Khung hồ sơ</h4>
+              <Grid
+                cls="is-frames"
+                items={[{ id: "none", label: "Không" }, ...FRAMES]}
+                value={draft.frame}
+                onPick={(id) => set({ frame: id === "none" ? "" : id })}
+                render={(it) => {
+                  const fc = frameClass({ frame: it.id });
+                  const inner = <span className="cz-frame-card" style={cardStyle(preview)}><i /><b /><b /></span>;
+                  return <span className="cz-frame-prev">{fc ? <span className={fc}>{inner}</span> : inner}</span>;
+                }}
+              />
+            </div>
+          )}
+
+          {tab === "name" && (
+            <div className="cz-sec">
+              <h4>Phông chữ tên</h4>
+              <div className="cz-chips">
+                {NAME_FONTS.map((f) => (
+                  <button key={f.id} type="button" className={`cz-chip${(draft.nameFont || "none") === f.id ? " is-on" : ""}`} style={{ fontFamily: f.family }} onClick={() => set({ nameFont: f.id === "none" ? "" : f.id })}>
+                    {f.id === "none" ? "Mặc định" : user.displayName || f.label}
+                  </button>
+                ))}
+              </div>
+              <h4>Màu tên</h4>
+              <div className="cz-chips">
+                {NAME_COLORS.map((c) => (
+                  <button key={c.id} type="button" className={`cz-chip is-color${(draft.nameColor || "none") === c.id ? " is-on" : ""}`} onClick={() => set({ nameColor: c.id === "none" ? "" : c.id })}>
+                    <span className={nameClass({ nameColor: c.id })} style={nameStyle({ nameColor: c.id, nameHex: draft.nameHex || "#ff6fb1" })}>{c.label}</span>
+                  </button>
+                ))}
+              </div>
+              {draft.nameColor === "custom" && (
+                <label className="cz-color">
+                  Chọn màu
+                  <input type="color" value={draft.nameHex || "#ff6fb1"} onChange={(e) => set({ nameHex: e.target.value })} />
+                </label>
+              )}
+              <div className="cz-name-demo">
+                <LookName look={preview}>{user.displayName || user.username}</LookName>
+              </div>
+            </div>
+          )}
+
+          {tab === "banner" && (
+            <div className="cz-sec">
+              <h4>Banner hồ sơ</h4>
+              <p className="cz-hint">Chọn banner động có sẵn, hoặc tải ảnh / GIF động của bạn (tối đa ~1.7 MB).</p>
+              <div className="cz-avatar-btns">
+                <button type="button" className="cz-btn is-primary" onClick={() => bannerInput.current?.click()}>🖼️ Tải ảnh / GIF</button>
+                {preview.banner === "image" && <button type="button" className="cz-btn" onClick={() => { setPendingBanner(""); set({ banner: "" }); }}>Bỏ ảnh banner</button>}
+                <input ref={bannerInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={(e) => { pick("banner", e.target.files[0]); e.target.value = ""; }} />
+              </div>
+              <Grid
+                cls="is-banners"
+                items={[{ id: "none", label: "Theo màu hồ sơ" }, ...BANNERS]}
+                value={pendingBanner ? "image" : draft.banner}
+                onPick={(id) => { if (pendingBanner) setPendingBanner(undefined); set({ banner: id === "none" ? "" : id }); }}
+                render={(it) => <LookBanner look={{ ...preview, banner: it.id === "none" ? "" : it.id }} className="cz-banner-prev" />}
+              />
+            </div>
+          )}
+
+          {tab === "colors" && (
+            <div className="cz-sec">
+              <h4>Màu hồ sơ</h4>
+              <p className="cz-hint">Hai màu tạo nền chuyển sắc cho thẻ hồ sơ của bạn.</p>
+              <div className="cz-swatches">
+                <button type="button" className={`cz-swatch is-none${!draft.c1 ? " is-on" : ""}`} onClick={() => set({ c1: "", c2: "" })}>Mặc định</button>
+                {PROFILE_SWATCHES.map(([a, b]) => (
+                  <button key={a + b} type="button" className={`cz-swatch${draft.c1 === a && draft.c2 === b ? " is-on" : ""}`} style={{ background: `linear-gradient(135deg, ${a}, ${b})` }} onClick={() => set({ c1: a, c2: b })} aria-label={`${a} ${b}`} />
+                ))}
+              </div>
+              <div className="cz-color-row">
+                <label className="cz-color">Màu chính<input type="color" value={draft.c1 || "#1d63dc"} onChange={(e) => set({ c1: e.target.value, c2: draft.c2 || e.target.value })} /></label>
+                <label className="cz-color">Màu nhấn<input type="color" value={draft.c2 || draft.c1 || "#7b2ff7"} onChange={(e) => set({ c2: e.target.value, c1: draft.c1 || e.target.value })} /></label>
+              </div>
+            </div>
+          )}
+
+          {tab === "theme" && (
+            <div className="cz-sec">
+              <h4>Giao diện dashboard</h4>
+              <p className="cz-hint">Hình nền pixel chuyển động, chỉ hiện trong dashboard của bạn. Bấm để xem thử ngay.</p>
+              <div className="cz-grid is-themes">
+                {DASH_THEMES.map((th) => (
+                  <button key={th.id} type="button" className={`cz-theme${(draft.theme || "none") === th.id ? " is-on" : ""}`} onClick={() => set({ theme: th.id === "none" ? "" : th.id })}>
+                    <span className="cz-theme-art">
+                      {th.id === "none" ? <span className="cz-theme-none" /> : <ThemeCanvas theme={th.id} animate={(draft.theme || "none") === th.id} scale={3} />}
+                    </span>
+                    <span className="cz-theme-meta"><b>{th.label}</b><small>{th.tone === "dark" ? "Tối" : "Sáng"}</small></span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {tab === "links" && (
+            <div className="cz-sec">
+              <h4>Tài khoản liên kết</h4>
+              <p className="cz-hint">Liên kết để lần sau đăng nhập 6A7 chỉ bằng một chạm.</p>
+              {["google", "zalo"].map((p) => (
+                <div key={p} className="cz-link-row">
+                  {meta.links[p] ? (
+                    <>
+                      <span className="cz-linked">✅ Đã liên kết {p === "google" ? "Google" : "Zalo"}</span>
+                      <button type="button" className="cz-btn" onClick={() => unlink(p)}>Gỡ liên kết</button>
+                    </>
+                  ) : (
+                    <OAuthButton provider={p} mode="link" label={`Liên kết ${p === "google" ? "Google" : "Zalo"}`} onError={onToast} />
+                  )}
+                  {!meta.providers[p] && !meta.links[p] && <small className="cz-hint">Chưa bật trên máy chủ.</small>}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}

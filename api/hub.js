@@ -4,6 +4,7 @@ const crypto = require("crypto");
 const dbLib = require("../lib/db");
 const v2 = require("../lib/v2");
 const push = require("../lib/push");
+const extras = require("../lib/extras");
 
 /* Keep work alive after the response on Vercel (waitUntil); plain promise locally. */
 let vercelWaitUntil = null;
@@ -156,6 +157,15 @@ async function handler(req, res) {
     if (currentUser && Date.now() - (Number(currentUser.last_seen) || 0) > 25000) {
       currentUser.last_seen = Date.now();
       Promise.resolve().then(() => repo.touchUser(currentUser.id)).catch(() => {});
+    }
+
+    /* ---------- Looks, Google/Zalo sign-in, AI game maker ---------- */
+    if (/^\/api\/(looks|ai)(\/|$)/.test(pathname) || /^\/api\/auth\/(providers|oauth\/|google\/|zalo\/)/.test(pathname)) {
+      const handled = await extras.handleExtras({
+        req, res, pathname, method, parsedUrl, repo, secret, currentUser, readJsonBody, sendJson,
+        issueUserToken, rateLimited: v2.rateLimited, clientIp: v2.clientIp
+      });
+      if (handled) return;
     }
 
     /* ---------- v2 Memory Platform API ---------- */

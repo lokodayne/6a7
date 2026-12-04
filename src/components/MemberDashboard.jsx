@@ -4,15 +4,22 @@ import { useToast } from "../context/ToastContext";
 import { apiRequest, initialsOf } from "../lib/api";
 import Icon from "./Icons";
 import SubmissionsPane from "./SubmissionsPane";
+import { useLook } from "../app/looks";
+import { LookAvatar, LookName } from "../ui/cosmetics";
+import { ThemeCanvas, themeTone } from "./DashTheme";
 
 const GamesHub = lazy(() => import("./GamesHub"));
 const ProjectsHub = lazy(() => import("./ProjectsHub"));
 const EducationHub = lazy(() => import("./EducationHub"));
+const Customize = lazy(() => import("./Customize"));
+const AiGameMaker = lazy(() => import("./AiGameMaker"));
 
 const NAV_ITEMS = [
   { id: "overview", icon: "grid", label: "Bảng điều khiển" },
   { id: "chat", icon: "chat", label: "Chat Fullscreen" },
   { id: "projects", icon: "folder", label: "Dự án & Vẽ tranh" },
+  { id: "customize", icon: "palette", label: "Tùy chỉnh hồ sơ ✨" },
+  { id: "ai", icon: "sparkles", label: "Xưởng Game AI" },
   { id: "games", icon: "gamepad", label: "10 Game & Camera" },
   { id: "education", icon: "gradCap", label: "Giáo viên & Học sinh" },
   { id: "submissions", icon: "code", label: "Xuất bản HTML" },
@@ -33,12 +40,18 @@ export default function MemberDashboard({
   onOpenProject,
   onOpenAuth,
   onUserUpdated,
-  onLogout
+  onLogout,
+  onToast,
+  pwa = false
 }) {
   const { t } = useI18n();
   const { showToast } = useToast();
 
   const [collapsed, setCollapsed] = useState(false);
+  const look = useLook(user.id);
+  const [previewTheme, setPreviewTheme] = useState(null);
+  const theme = previewTheme !== null ? previewTheme : look.theme || "";
+  const toast = onToast || showToast;
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileForm, setProfileForm] = useState({
     displayName: user.displayName || "",
@@ -98,9 +111,10 @@ export default function MemberDashboard({
 
   return (
     <>
+      {theme && <ThemeCanvas key={theme} theme={theme} className="dash-theme-bg" />}
       <section
         id="member-dashboard"
-        className={`member-dashboard${collapsed ? " is-collapsed" : ""}`}
+        className={`member-dashboard${collapsed ? " is-collapsed" : ""}${theme ? ` has-theme is-${themeTone(theme)}` : ""}${pwa ? " is-pwa" : ""}`}
         aria-label="Bảng điều khiển thành viên lớp 6A7"
       >
         <aside id="dash-sidebar" className={`dash-sidebar${mobileMenuOpen ? " is-open" : ""}`}>
@@ -139,10 +153,12 @@ export default function MemberDashboard({
           </nav>
 
           <div className="dash-sidebar-foot">
-            <button type="button" className="dash-foot-btn" onClick={() => onNavigate("/")}>
-              <Icon name="arrowLeft" size={15} />
-              <span>{t("btn_back_portfolio")}</span>
-            </button>
+            {!pwa && (
+              <button type="button" className="dash-foot-btn" onClick={() => onNavigate("/")}>
+                <Icon name="arrowLeft" size={15} />
+                <span>{t("btn_back_portfolio")}</span>
+              </button>
+            )}
             <button type="button" className="dash-foot-btn is-danger" onClick={onLogout}>
               <Icon name="logout" size={15} />
               <span>{t("prof_logout")}</span>
@@ -167,15 +183,15 @@ export default function MemberDashboard({
 
             <div className="dash-topbar-right">
               <LangSwitch />
-              <button type="button" className="auth-btn auth-btn-ghost dash-top-back" onClick={() => onNavigate("/")}>
-                <Icon name="arrowLeft" size={14} />
-                <span>Trang chủ</span>
-              </button>
+              {!pwa && (
+                <button type="button" className="auth-btn auth-btn-ghost dash-top-back" onClick={() => onNavigate("/")}>
+                  <Icon name="arrowLeft" size={14} />
+                  <span>Trang chủ</span>
+                </button>
+              )}
               <button type="button" className="header-user-pill" onClick={() => onOpenProfile(user)}>
-                <span className="dc-avatar dc-avatar-xs" style={{ background: user.avatarColor || "#1557d0" }}>
-                  {initialsOf(user.displayName || user.username)}
-                </span>
-                <span>@{user.username}</span>
+                <LookAvatar uid={user.id} name={user.displayName || user.username} color={user.avatarColor} size={26} deco={false} />
+                <LookName uid={user.id}>{user.displayName || `@${user.username}`}</LookName>
               </button>
             </div>
           </header>
@@ -188,7 +204,7 @@ export default function MemberDashboard({
                     <p className="dash-welcome-kicker">6A7 • THCS VÂN ĐỒN • {user.role === "teacher" ? "GIÁO VIÊN" : "HỌC SINH"}</p>
                     <h3>
                       <span>{t("dash_welcome_prefix")}</span>{" "}
-                      <span id="dash-welcome-name">{user.displayName || user.username}</span>
+                      <LookName uid={user.id} className="dash-welcome-name">{user.displayName || user.username}</LookName>
                     </h3>
                     <p>{t("dash_welcome_sub")}</p>
                   </div>
@@ -225,6 +241,16 @@ export default function MemberDashboard({
 
                 <h4 className="dash-subhead">Không gian ứng dụng 6A7</h4>
                 <div className="dash-quick-grid">
+                  <button type="button" className="glass-card dash-qa-card is-hot" onClick={() => onSelectTab("customize")}>
+                    <Icon name="palette" size={20} />
+                    <strong>Tùy chỉnh hồ sơ ✨</strong>
+                    <p>Đổi avatar, trang trí avatar, khung hồ sơ, màu & phông tên, banner động và giao diện dashboard</p>
+                  </button>
+                  <button type="button" className="glass-card dash-qa-card is-hot" onClick={() => onSelectTab("ai")}>
+                    <Icon name="sparkles" size={20} />
+                    <strong>Xưởng Game AI 🤖</strong>
+                    <p>Mô tả trò chơi bằng lời, AI lập trình game cho bạn chơi và đăng cho cả lớp</p>
+                  </button>
                   <button type="button" className="glass-card dash-qa-card" onClick={() => onSelectTab("submissions")}>
                     <Icon name="code" size={20} />
                     <strong>Xuất bản Web HTML (/slug)</strong>
@@ -268,6 +294,12 @@ export default function MemberDashboard({
               )}
               {activeTab === "education" && (
                 <EducationHub user={user} members={members} classroomItems={classroomItems} onRefresh={onRefresh} />
+              )}
+              {activeTab === "customize" && <Customize user={user} onToast={toast} onPreviewTheme={setPreviewTheme} />}
+              {activeTab === "ai" && (
+                <div className="dash-pane">
+                  <AiGameMaker onToast={toast} onPublished={onRefresh} />
+                </div>
               )}
             </Suspense>
 
@@ -335,11 +367,11 @@ export default function MemberDashboard({
         <button type="button" className={activeTab === "projects" ? "is-active" : ""} onClick={() => handleNavClick("projects")}>
           <Icon name="folder" size={18} /><span>Dự án</span>
         </button>
-        <button type="button" className={activeTab === "games" ? "is-active" : ""} onClick={() => handleNavClick("games")}>
-          <Icon name="gamepad" size={18} /><span>Game</span>
+        <button type="button" className={activeTab === "games" || activeTab === "ai" ? "is-active" : ""} onClick={() => handleNavClick("ai")}>
+          <Icon name="sparkles" size={18} /><span>Game AI</span>
         </button>
-        <button type="button" className={activeTab === "education" ? "is-active" : ""} onClick={() => handleNavClick("education")}>
-          <Icon name="gradCap" size={18} /><span>Học tập</span>
+        <button type="button" className={activeTab === "customize" ? "is-active" : ""} onClick={() => handleNavClick("customize")}>
+          <Icon name="palette" size={18} /><span>Tùy chỉnh</span>
         </button>
       </nav>
     </>

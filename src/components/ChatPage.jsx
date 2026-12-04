@@ -4,6 +4,7 @@ import { apiRequest, formatBytes, initialsOf } from "../lib/api";
 import Icon from "./Icons";
 import { useCall, useSpeaking } from "./chat/useCall";
 import ImageViewer, { openChatImage } from "./chat/ImageViewer";
+import { LookAvatar, LookName } from "../ui/cosmetics";
 import "../styles/chat.css";
 
 const QUICK_EMOJIS = ["😀", "😂", "🥹", "😍", "😎", "🥳", "👍", "👏", "🙌", "🔥", "❤️", "🎉", "📚", "✨", "💯", "🤔"];
@@ -28,13 +29,8 @@ const dayLabel = (iso) => {
   return d.toLocaleDateString("vi-VN", { weekday: "long", day: "numeric", month: "long" });
 };
 
-function Avatar({ name, color, size = 36, presence }) {
-  return (
-    <span className="cx-avatar" style={{ width: size, height: size, fontSize: size * 0.4, background: color || "var(--accent)" }}>
-      {initialsOf(name)}
-      {presence && <i className={`cx-presence is-${presence}`} aria-hidden="true" />}
-    </span>
-  );
+function Avatar({ uid, name, color, size = 36, presence, deco = true }) {
+  return <LookAvatar uid={uid} name={name} color={color} size={size} presence={presence} deco={deco} className="cx-look-av" />;
 }
 
 /* ---------------- Messages ---------------- */
@@ -63,14 +59,14 @@ const Message = memo(function Message({ m, grouped, myId, onReact, onPin, onOpen
       <div className="cx-msg-gutter">
         {grouped ? <time className="cx-msg-hover-time">{timeOf(m.createdAt)}</time> : (
           <button type="button" className="cx-plain" onClick={() => onOpenAuthor(m.authorId)} aria-label={m.displayName}>
-            <Avatar name={m.displayName || m.username} color={m.avatarColor} size={38} />
+            <Avatar uid={m.authorId} name={m.displayName || m.username} color={m.avatarColor} size={38} />
           </button>
         )}
       </div>
       <div className="cx-msg-body">
         {!grouped && (
           <div className="cx-msg-meta">
-            <strong>{m.displayName || m.username}</strong>
+            <LookName uid={m.authorId} as="strong">{m.displayName || m.username}</LookName>
             {m.role === "teacher" && <span className="cx-tag">GV</span>}
             <time>{timeOf(m.createdAt)}</time>
             {m.pinned && <span className="cx-pin-mark" title="Đã ghim">📌</span>}
@@ -448,7 +444,8 @@ export default function ChatPage({
   onRefresh,
   onNavigate,
   onOpenAuth,
-  onOpenProfile
+  onOpenProfile,
+  pwa = false
 }) {
   const { showToast } = useToast();
   const toast = useCallback((m) => showToast(m), [showToast]);
@@ -683,7 +680,7 @@ export default function ChatPage({
             <button type="button" className="cx-btn" onClick={() => onOpenAuth("login")}>Đăng nhập</button>
             <button type="button" className="cx-btn is-ghost" onClick={() => onOpenAuth("register")}>Đăng ký</button>
           </div>
-          <button type="button" className="cx-link" onClick={() => onNavigate("/")}>← Về trang chủ</button>
+          <button type="button" className="cx-link" onClick={() => onNavigate(pwa ? "/dashboard" : "/")}>{pwa ? "← Về Dashboard" : "← Về trang chủ"}</button>
         </div>
       </div>
     );
@@ -709,7 +706,7 @@ export default function ChatPage({
         </button>
         <span className="cx-grow" />
         <button type="button" className="cx-rail-btn" onClick={() => onNavigate("/dashboard")} title="Dashboard"><Icon name="grid" size={19} /></button>
-        <button type="button" className="cx-rail-btn" onClick={() => onNavigate("/")} title="Trang chủ"><Icon name="home" size={19} /></button>
+        {!pwa && <button type="button" className="cx-rail-btn" onClick={() => onNavigate("/")} title="Trang chủ"><Icon name="home" size={19} /></button>}
       </nav>
 
       {/* Sidebar */}
@@ -749,7 +746,7 @@ export default function ChatPage({
                     <ul className="cx-voice-list">
                       {call.participants.map((p) => (
                         <li key={p.peerId}>
-                          <Avatar name={p.displayName || p.username} color={p.avatarColor} size={22} />
+                          <Avatar uid={p.userId || p.id} name={p.displayName || p.username} color={p.avatarColor} size={22} deco={false} />
                           <span>{p.displayName || p.username}</span>
                           {p.muted && <small>🔇</small>}
                         </li>
@@ -770,7 +767,7 @@ export default function ChatPage({
                   <p className="cx-cat">Lời mời ({incoming.length})</p>
                   {incoming.map((r) => (
                     <div key={r.requestId} className="cx-req">
-                      <Avatar name={r.user.displayName} color={r.user.avatarColor} size={28} />
+                      <Avatar uid={r.user.id} name={r.user.displayName} color={r.user.avatarColor} size={28} deco={false} />
                       <span>@{r.user.username}</span>
                       <button type="button" className="cx-icon-btn is-ok" onClick={() => respond(r.requestId, "accept")} aria-label="Chấp nhận"><Icon name="check" size={15} /></button>
                       <button type="button" className="cx-icon-btn is-no" onClick={() => respond(r.requestId, "decline")} aria-label="Từ chối"><Icon name="x" size={15} /></button>
@@ -783,8 +780,8 @@ export default function ChatPage({
               {friends.length === 0 && <p className="cx-muted">Chưa có bạn bè. Thêm bằng username ở trên.</p>}
               {friends.map((f) => (
                 <button key={f.dmChannel} type="button" className={`cx-ch is-person${activeChannel === f.dmChannel ? " is-active" : ""}`} onClick={() => pickChannel(f.dmChannel)}>
-                  <Avatar name={f.user.displayName} color={f.user.avatarColor} size={28} presence={f.user.presence} />
-                  <span className="cx-ch-name">{f.user.displayName}</span>
+                  <Avatar uid={f.user.id} name={f.user.displayName} color={f.user.avatarColor} size={28} presence={f.user.presence} deco={false} />
+                  <LookName uid={f.user.id} className="cx-ch-name">{f.user.displayName}</LookName>
                 </button>
               ))}
               <p className="cx-cat">Nhóm riêng</p>
@@ -818,9 +815,9 @@ export default function ChatPage({
           </div>
         )}
         <button type="button" className="cx-me" onClick={() => onOpenProfile(user)}>
-          <Avatar name={user.displayName || user.username} color={user.avatarColor} size={34} presence={user.presence || "online"} />
+          <Avatar uid={user.id} name={user.displayName || user.username} color={user.avatarColor} size={34} presence={user.presence || "online"} />
           <span>
-            <strong>{user.displayName}</strong>
+            <LookName uid={user.id} as="strong">{user.displayName}</LookName>
             <small>@{user.username}</small>
           </span>
         </button>
@@ -844,6 +841,9 @@ export default function ChatPage({
           <button type="button" className="cx-icon-btn" title="Gọi thoại" onClick={() => startCall(callTarget, false)}><Icon name="phone" size={17} /></button>
           <button type="button" className="cx-icon-btn" title="Gọi video" onClick={() => startCall(callTarget, true)}><Icon name="video" size={17} /></button>
           <button type="button" className={`cx-icon-btn${showMembers ? " is-on" : ""}`} title="Thành viên" onClick={() => setShowMembers((v) => !v)}><Icon name="users" size={17} /></button>
+          <button type="button" className="cx-exit" title="Thoát chat về Dashboard" onClick={() => onNavigate("/dashboard")}>
+            <Icon name="logout" size={16} /><span>Thoát</span>
+          </button>
         </header>
 
         {activeGroup && (
@@ -898,9 +898,9 @@ export default function ChatPage({
           <p className="cx-cat">Trực tuyến — {online.length}</p>
           {online.map((m) => (
             <button key={m.id} type="button" className="cx-member" onClick={() => onOpenProfile(m)}>
-              <Avatar name={m.displayName} color={m.avatarColor} size={32} presence={m.presence} />
+              <Avatar uid={m.id} name={m.displayName} color={m.avatarColor} size={32} presence={m.presence} />
               <span>
-                <strong>{m.displayName}</strong>
+                <LookName uid={m.id} as="strong">{m.displayName}</LookName>
                 <small>{m.customStatus || (m.role === "teacher" ? "Giáo viên" : `@${m.username}`)}</small>
               </span>
             </button>
@@ -908,9 +908,9 @@ export default function ChatPage({
           {offline.length > 0 && <p className="cx-cat">Ngoại tuyến — {offline.length}</p>}
           {offline.map((m) => (
             <button key={m.id} type="button" className="cx-member is-off" onClick={() => onOpenProfile(m)}>
-              <Avatar name={m.displayName} color={m.avatarColor} size={32} presence="offline" />
+              <Avatar uid={m.id} name={m.displayName} color={m.avatarColor} size={32} presence="offline" />
               <span>
-                <strong>{m.displayName}</strong>
+                <LookName uid={m.id} as="strong">{m.displayName}</LookName>
                 <small>@{m.username}</small>
               </span>
             </button>

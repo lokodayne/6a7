@@ -33,5 +33,10 @@
   ],
   "regions": [
     "sin1"
-  ]
+  ],
+  "functions": {
+    "api/hub.js": {
+      "maxDuration": 60
+    }
+  }
 }

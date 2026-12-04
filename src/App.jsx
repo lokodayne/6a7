@@ -1,13 +1,17 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "./context/I18nContext";
 import { useToast } from "./context/ToastContext";
-import { apiRequest, getAdminToken, getStoredToken, setAdminToken, setStoredToken } from "./lib/api";
+import { apiRequest, getAdminToken, getStoredToken, rememberAccount, setAdminToken, setStoredToken } from "./lib/api";
 import SecurityShield from "./components/SecurityShield";
 import { AuthModal, DiscordProfileModal } from "./components/Modals";
 import { AdminDashboardModal, AdminGateModal } from "./components/AdminModals";
 import { ProjectViewerModal } from "./components/ProjectsHub";
 import PwaBanner from "./components/PwaBanner";
-import PwaGate from "./components/PwaGate";
+import PwaGate, { isStandalone } from "./components/PwaGate";
+import { useOAuthReturn } from "./components/OAuthButtons";
+import { refreshLooks } from "./app/looks";
+import "./styles/cosmetics.css";
+import "./styles/extras.css";
 import NotifyPrompt, { pushSupported } from "./components/NotifyPrompt";
 import { installLinkInterceptor, navigate, useRoute } from "./app/router";
 import { usePrefs } from "./app/PrefsContext";
@@ -23,6 +27,7 @@ import * as audio from "./shell/audio";
 
 const ChatPage = lazy(() => import("./components/ChatPage"));
 const MemberDashboard = lazy(() => import("./components/MemberDashboard"));
+const PwaLogin = lazy(() => import("./components/PwaLogin"));
 const PAGES = {
   home: lazy(() => import("./pages/Home")),
   about: lazy(() => import("./pages/About")),
@@ -242,6 +247,14 @@ export default function App() {
   const [adminGateOpen, setAdminGateOpen] = useState(false);
   const [adminDashOpen, setAdminDashOpen] = useState(false);
   const [adminTick, setAdminTick] = useState(0);
+  /* Inside the installed app there are no landing pages: only sign-in, dashboard and chat */
+  const [pwa, setPwa] = useState(() => isStandalone());
+  useEffect(() => {
+    const mq = window.matchMedia("(display-mode: standalone)");
+    const on = () => setPwa(isStandalone());
+    mq.addEventListener?.("change", on);
+    return () => mq.removeEventListener?.("change", on);
+  }, []);
 
   useEffect(() => {
     installLinkInterceptor();
@@ -390,13 +403,17 @@ export default function App() {
     return () => navigator.serviceWorker.removeEventListener("message", onMsg);
   }, [openChatLink, route.section, showToast]);
 
+  useEffect(() => {
+    if (pwa && user && route.section !== "dashboard" && route.section !== "chat") navigate("/dashboard", { replace: true });
+  }, [pwa, user, route.section]);
+
   /* /dashboard requires an account */
   useEffect(() => {
-    if (authReady && route.section === "dashboard" && !user) {
+    if (authReady && route.section === "dashboard" && !user && !pwa) {
       navigate("/", { replace: true });
       setAuthModal({ open: true, mode: "login" });
     }
-  }, [authReady, route.section, user]);
+  }, [authReady, route.section, user, pwa]);
 
   const handleAuthSuccess = useCallback(
     (authedUser) => {
@@ -405,6 +422,25 @@ export default function App() {
       fetchBootstrap(activeChannel);
     },
     [activeChannel, fetchBootstrap, showToast, L]
+  );
+
+  /* Google / Zalo sign-in coming back */
+  useOAuthReturn(
+    (data) => {
+      setStoredToken(data.token);
+      rememberAccount(data.user, data.token);
+      refreshLooks();
+      if (data.linked) {
+        setUser(data.user);
+        showToast(`🔗 Đã liên kết ${data.linked === "google" ? "Google" : "Zalo"}!`, { type: "success" });
+        fetchBootstrap(channelRef.current);
+      } else {
+        handleAuthSuccess(data.user);
+        setAuthModal((s) => ({ ...s, open: false }));
+        navigate("/dashboard");
+      }
+    },
+    (msg) => showToast(msg, { type: "error" })
   );
 
   const handleLogout = useCallback(() => {
@@ -452,7 +488,15 @@ export default function App() {
   const openAuth = useCallback((mode) => setAuthModal({ open: true, mode: mode || "login" }), []);
 
   let body;
-  if (route.section === "chat") {
+  if (pwa && !user) {
+    body = authReady ? (
+      <Suspense fallback={null}>
+        <PwaLogin onAuthSuccess={handleAuthSuccess} onToast={(m) => showToast(m)} />
+      </Suspense>
+    ) : (
+      <div className="pl-screen is-loading" aria-busy="true" />
+    );
+  } else if (route.section === "chat") {
     body = (
       <Suspense fallback={<div className="chat-auth-screen"><p style={{ color: "#fff" }}>Đang mở Chat 6A7...</p></div>}>
         <ChatPage
@@ -472,6 +516,7 @@ export default function App() {
           onNavigate={navigate}
           onOpenAuth={openAuth}
           onOpenProfile={setProfileTarget}
+          pwa={pwa}
         />
       </Suspense>
     );
@@ -494,6 +539,8 @@ export default function App() {
         onOpenAuth={openAuth}
         onUserUpdated={(u) => setUser(u)}
         onLogout={handleLogout}
+        onToast={(m) => showToast(m)}
+        pwa={pwa}
       />
       </Suspense>
     );
@@ -548,7 +595,7 @@ export default function App() {
           <ProjectViewerModal projectId={viewerProjectId} currentUser={user} onClose={() => setViewerProjectId("")} onChanged={() => fetchBootstrap(activeChannel)} />
           <AdminGateModal open={adminGateOpen} currentUser={user} onClose={() => setAdminGateOpen(false)} onUnlocked={handleAdminUnlocked} />
           <AdminDashboardModal open={adminDashOpen} onClose={() => setAdminDashOpen(false)} onLock={handleLockAdmin} onDataChanged={() => fetchBootstrap(activeChannel)} />
-          {route.section !== "chat" && !user && <PwaBanner />}
+          {route.section !== "chat" && !user && !pwa && <PwaBanner />}
           <PwaGate user={user} onLogout={handleLogout} />
           <NotifyPrompt user={user} onToast={(m) => showToast(m)} />
         </LightboxProvider>

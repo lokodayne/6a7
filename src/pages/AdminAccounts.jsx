@@ -66,6 +66,35 @@ function BadWordsEditor({ open, onClose }) {
   );
 }
 
+/* one person's recent public messages (private DMs are never shown) */
+function UserMessages({ user, onClose }) {
+  const [list, setList] = useState(null);
+  useEffect(() => {
+    if (!user) return;
+    setList(null);
+    apiRequest(`/api/adminx/user-messages?userId=${encodeURIComponent(user.id)}`).then((r) => setList(r.messages || [])).catch(() => setList([]));
+  }, [user]);
+  return (
+    <Modal open={Boolean(user)} onClose={onClose} title={`📜 Tin nhắn gần đây · @${user?.username || ""}`}>
+      <p className="ui-muted" style={{ marginTop: 0 }}>Chỉ gồm tin ở các kênh chung và nhóm. Tin nhắn riêng (DM) không bao giờ hiện ở đây.</p>
+      {!list ? (
+        <div className="acx-msgs">{Array.from({ length: 5 }, (_, i) => <Skeleton key={i} w="100%" h={44} r={10} />)}</div>
+      ) : list.length ? (
+        <ul className="acx-msgs">
+          {list.map((m) => (
+            <li key={m.id}>
+              <small>{m.where} · {new Date(m.createdAt).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}</small>
+              <p>{m.text || (m.attachment ? `[${m.attachment === "image" ? "ảnh" : m.attachment === "audio" ? "ghi âm" : "tệp"}]` : "")}</p>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <EmptyState icon="💬" title="Chưa có tin nhắn nào" />
+      )}
+    </Modal>
+  );
+}
+
 function EditProfile({ user, onClose, onSaved }) {
   const { showToast } = useToast();
   const [name, setName] = useState("");
@@ -156,6 +185,7 @@ export default function AdminAccounts({ onOpenLegacyAdmin }) {
   const [locking, setLocking] = useState(null);
   const [newPw, setNewPw] = useState(null);
   const [bwOpen, setBwOpen] = useState(false);
+  const [viewing, setViewing] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -237,6 +267,28 @@ export default function AdminAccounts({ onOpenLegacyAdmin }) {
     run(u.id, () => apiRequest("/api/chat/mute", { method: "POST", body: { userId: u.id, minutes } }), minutes ? `Đã cấm chat @${u.username}.` : `Đã bỏ cấm chat @${u.username}.`);
   const stars = (u, delta) => run(u.id, () => v2("/admin/user-role", { method: "PATCH", body: { userId: u.id, starDelta: delta } }), `${delta > 0 ? "+" : ""}${delta} ⭐ cho @${u.username}`);
   const unlock = (u) => run(u.id, () => apiRequest("/api/adminx/ban", { method: "POST", body: { userId: u.id, off: true } }), `Đã mở khóa @${u.username}.`);
+  const purgeUser = async (u, minutes) => {
+    if (!(await confirm({ title: `Xóa tin nhắn của @${u.username}?`, text: `Xóa ${minutes ? (minutes >= 1440 ? "các tin trong 24 giờ qua" : "các tin trong 1 giờ qua") : "toàn bộ tin gần đây"} ở kênh chung và nhóm. Không thể hoàn tác.`, danger: true, confirmLabel: "Xóa tin nhắn" }))) return;
+    run(u.id, () => apiRequest("/api/adminx/purge-user", { method: "POST", body: { userId: u.id, minutes } }), (r) => `Đã xóa ${r.deleted} tin nhắn của @${u.username}.`);
+  };
+  const logoutAll = async (u) => {
+    if (!(await confirm({ title: `Đăng xuất @${u.username} khỏi mọi thiết bị?`, text: "Người này sẽ phải đăng nhập lại (có hiệu lực trong vòng ~20 giây).", confirmLabel: "Đăng xuất" }))) return;
+    run(u.id, () => apiRequest("/api/adminx/logout", { method: "POST", body: { userId: u.id } }), `Đã đăng xuất @${u.username} khỏi mọi thiết bị.`);
+  };
+  /* bulk: run one action per selected account, report how many worked */
+  const bulk = async (label, fn) => {
+    const ids = [...sel];
+    if (!(await confirm({ title: `${label} cho ${ids.length} tài khoản?`, confirmLabel: label }))) return;
+    setBusy("bulk");
+    let ok = 0;
+    for (const id of ids) {
+      try { await fn(id); ok += 1; } catch {}
+    }
+    setBusy("");
+    setSel(new Set());
+    showToast(`${label}: xong ${ok}/${ids.length} tài khoản.`, { type: ok ? "success" : "error" });
+    load();
+  };
   const resetPw = async (u) => {
     if (!(await confirm({ title: `Đặt lại mật khẩu @${u.username}?`, text: "Mật khẩu cũ sẽ không dùng được nữa. Mật khẩu mới chỉ hiện một lần.", confirmLabel: "Đặt lại" }))) return;
     const r = await run(u.id, () => apiRequest("/api/adminx/reset-password", { method: "POST", body: { userId: u.id } }));
@@ -313,6 +365,12 @@ export default function AdminAccounts({ onOpenLegacyAdmin }) {
             {grantable.map((r) => (
               <Button key={r} size="sm" variant="soft" loading={busy === "bulk"} onClick={() => setRole([...sel], r).then(() => setSel(new Set()))}>{ROLE_META[r].icon} {ROLE_META[r].vi}</Button>
             ))}
+            <span>Thao tác:</span>
+            <Button size="sm" variant="soft" loading={busy === "bulk"} onClick={() => bulk("Cấm chat 1 giờ", (id) => apiRequest("/api/chat/mute", { method: "POST", body: { userId: id, minutes: 60 } }))}>🔇 Cấm chat 1h</Button>
+            <Button size="sm" variant="soft" loading={busy === "bulk"} onClick={() => bulk("Bỏ cấm chat", (id) => apiRequest("/api/chat/mute", { method: "POST", body: { userId: id, minutes: 0 } }))}>🔊 Bỏ cấm</Button>
+            <Button size="sm" variant="soft" loading={busy === "bulk"} onClick={() => bulk("Khóa 1 ngày", (id) => apiRequest("/api/adminx/ban", { method: "POST", body: { userId: id, hours: 24, reason: "Khóa hàng loạt" } }))}>🔒 Khóa 1 ngày</Button>
+            <Button size="sm" variant="soft" loading={busy === "bulk"} onClick={() => bulk("Mở khóa", (id) => apiRequest("/api/adminx/ban", { method: "POST", body: { userId: id, off: true } }))}>🔓 Mở khóa</Button>
+            <Button size="sm" variant="soft" loading={busy === "bulk"} onClick={() => bulk("Tặng 5 ⭐", (id) => v2("/admin/user-role", { method: "PATCH", body: { userId: id, starDelta: 5 } }))}>⭐ +5</Button>
             <Button size="sm" variant="ghost" onClick={() => setSel(new Set())}>Bỏ chọn</Button>
           </div>
         )}
@@ -400,9 +458,17 @@ export default function AdminAccounts({ onOpenLegacyAdmin }) {
                                 <button type="button" role="menuitem" onClick={() => mute(u, 1440)}>1 ngày</button>
                               </div>
                             )}
+                            <p>💬 Tin nhắn</p>
+                            <button type="button" role="menuitem" onClick={() => { setMenu(""); setViewing(u); }}>📜 Xem tin nhắn gần đây</button>
+                            <div className="acx-menu-row">
+                              <button type="button" role="menuitem" onClick={() => purgeUser(u, 60)}>🧹 Xóa 1h</button>
+                              <button type="button" role="menuitem" onClick={() => purgeUser(u, 1440)}>24h</button>
+                              <button type="button" role="menuitem" onClick={() => purgeUser(u, 0)}>Tất cả</button>
+                            </div>
                             <p>👤 Tài khoản</p>
                             <button type="button" role="menuitem" onClick={() => { setMenu(""); setEditing(u); }}>✏️ Sửa tên & huy hiệu</button>
                             <button type="button" role="menuitem" onClick={() => resetPw(u)}>🔑 Đặt lại mật khẩu</button>
+                            <button type="button" role="menuitem" onClick={() => logoutAll(u)}>🚪 Đăng xuất mọi thiết bị</button>
                             {u.ban ? (
                               <button type="button" role="menuitem" onClick={() => unlock(u)}>🔓 Mở khóa tài khoản</button>
                             ) : (
@@ -427,6 +493,7 @@ export default function AdminAccounts({ onOpenLegacyAdmin }) {
       <EditProfile user={editing} onClose={() => setEditing(null)} onSaved={load} />
       <LockDialog user={locking} onClose={() => setLocking(null)} onDone={load} />
       <BadWordsEditor open={bwOpen} onClose={() => setBwOpen(false)} />
+      <UserMessages user={viewing} onClose={() => setViewing(null)} />
       <Modal open={Boolean(newPw)} onClose={() => setNewPw(null)} title="🔑 Mật khẩu mới" size="sm">
         <p style={{ marginTop: 0 }}>Gửi mật khẩu này cho <b>@{newPw?.user.username}</b>. Nó chỉ hiện một lần.</p>
         <code className="acx-pw">{newPw?.password}</code>

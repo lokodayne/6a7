@@ -13,9 +13,11 @@ import { DEFAULT_TIMETABLE } from "../ui/Timetable";
 import { EventEditor } from "./Events";
 import { AlbumAdmin } from "./Albums";
 import AdminAccounts from "./AdminAccounts";
+import AdminControl from "./AdminControl";
 
 const TABS = [
   ["overview", "grid", "Tổng quan", "Overview"],
+  ["control", "lock", "Điều hành", "Control center"],
   ["memories", "image", "Kỷ niệm", "Memories"],
   ["albums", "folder", "Album", "Albums"],
   ["events", "star", "Sự kiện", "Events"],
@@ -855,6 +857,7 @@ export default function Admin({ route, onOpenAdmin, onOpenLegacyAdmin, onLockAdm
     moderation: <Moderation />,
     media: <MediaAdmin />,
     users: <AdminAccounts onOpenLegacyAdmin={onOpenLegacyAdmin} />,
+    control: <AdminControl />,
     logs: <Logs />,
     settings: <SiteSettings />,
     backup: <Backup />

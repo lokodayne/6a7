@@ -39,7 +39,7 @@ async function finalizeCalls(repo, counts, callDocs) {
   const now = Date.now();
   for (const c of callDocs || []) {
     if ((counts[c.id] || 0) > 0 || now - Number(c.startedAt || 0) < 8000) continue;
-    await repo.docDelete("calls", c.id).catch(() => {});
+    await Promise.resolve().then(() => repo.docDelete("calls", c.id)).catch(() => {});
     const dur = (now - Number(c.startedAt || now)) / 1000;
     await Promise.resolve(
       repo.createMessage({
@@ -134,6 +134,7 @@ async function getAuthUser(req, repo, secret) {
   if (!auth.startsWith("Bearer ")) return null;
   const payload = dbLib.verifyToken(auth.slice(7).trim(), secret);
   if (!payload || !payload.id) return null;
+  if (await adminx.tokenRevoked(repo, payload.id, payload)) return null; /* "đăng xuất mọi thiết bị" */
   return (await repo.getUserById(payload.id)) || (await repo.ensureUserFromTokenPayload(payload));
 }
 
@@ -193,7 +194,8 @@ async function handler(req, res) {
       if (!currentUser) return sendJson(res, 401, { error: "Vui lòng đăng nhập." });
       const handled = await adminx.handleAdminX({
         req, res, pathname, method, repo, currentUser, readJsonBody, sendJson,
-        ADMIN_USERNAME: dbLib.ADMIN_USERNAME, formatUserRow: dbLib.formatUserRow, hashPassword: dbLib.hashPassword
+        ADMIN_USERNAME: dbLib.ADMIN_USERNAME, formatUserRow: dbLib.formatUserRow, hashPassword: dbLib.hashPassword,
+        parsedUrl, push, background
       });
       if (handled) return;
       return sendJson(res, 404, { error: "Không tìm thấy." });

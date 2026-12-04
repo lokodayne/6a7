@@ -381,7 +381,7 @@ const SPECIAL_TAGS = [
   { id: "@all", username: "all", displayName: "Nhắc tất cả (giống @everyone)", special: true }
 ];
 
-const Composer = memo(function Composer({ placeholder, onSend, onToast, onTyping, replyTo, onCancelReply, mentionables = [], mutedUntil = 0 }) {
+const Composer = memo(function Composer({ placeholder, onSend, onToast, onTyping, replyTo, onCancelReply, mentionables = [], mutedUntil = 0, locked = false, slow = 0 }) {
   const [mq, setMq] = useState(null); /* { q, start } while typing "@..." */
   const [mIdx, setMIdx] = useState(0);
   const [text, setText] = useState("");
@@ -585,10 +585,13 @@ const Composer = memo(function Composer({ placeholder, onSend, onToast, onTyping
           ))}
         </div>
       )}
+      {slow > 0 && !locked && mutedUntil <= Date.now() && <p className="cx-slow-note">🐢 Kênh đang bật chế độ chậm: mỗi {slow >= 60 ? `${slow / 60} phút` : `${slow} giây`} được gửi 1 tin.</p>}
       {mutedUntil > Date.now() ? (
         <div className="cx-composer is-muted">
           🔇 Bạn đang bị quản trị viên cấm chat đến {new Date(mutedUntil).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}
         </div>
+      ) : locked ? (
+        <div className="cx-composer is-muted">🔒 Kênh này đang được quản trị viên khóa, tạm thời chỉ đọc.</div>
       ) : rec ? (
         <div className="cx-composer is-rec">
           <span className="cx-rec-dot" aria-hidden="true" />
@@ -1436,6 +1439,8 @@ export default function ChatPage({
           onCancelReply={cancelReply}
           mentionables={mentionables}
           mutedUntil={activeChannel.startsWith("dm:") ? 0 : perms.myMuteUntil}
+          locked={Boolean(perms.rule?.locked && !perms.isMod)}
+          slow={perms.isMod ? 0 : Number(perms.rule?.slow) || 0}
         />
       </main>
 

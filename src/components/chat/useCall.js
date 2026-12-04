@@ -172,6 +172,16 @@ export function useCall({ user, onError }) {
         if (s.missing[id] >= 3) closePeer(id);
       }
       for (const sig of data.signals || []) await handleSignal(sig);
+      /* nobody came: hang up by itself (1 min for a direct call, 3 min for a group room) */
+      const others = list.filter((p) => p.peerId !== s.me).length;
+      if (others > 0) s.aloneSince = 0;
+      else if (!s.aloneSince) s.aloneSince = Date.now();
+      else if (Date.now() - s.aloneSince > (String(s.room).startsWith("dm:") ? 60000 : 180000)) {
+        s.aloneSince = 0;
+        onErrorRef.current?.("Không ai tham gia nên cuộc gọi đã tự kết thúc.");
+        leaveRef.current?.();
+        return;
+      }
     } catch {
     } finally {
       s.polling = false;
@@ -182,6 +192,7 @@ export function useCall({ user, onError }) {
     }
   }, [s, getPeer, closePeer, handleSignal]);
 
+  const leaveRef = useRef(null);
   const leave = useCallback(async () => {
     const prevRoom = s.room;
     const prevMe = s.me;
@@ -199,8 +210,10 @@ export function useCall({ user, onError }) {
     setVideoOn(false);
     setMuted(false);
     setPhase("idle");
+    s.aloneSince = 0;
     if (prevRoom && prevMe) await apiRequest("/api/call/leave", { method: "POST", body: { channel: prevRoom, peerId: prevMe } }).catch(() => {});
   }, [s, closePeer]);
+  leaveRef.current = leave;
 
   const join = useCallback(
     async (roomId, withVideo) => {

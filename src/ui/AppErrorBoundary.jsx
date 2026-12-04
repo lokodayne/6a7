@@ -3,7 +3,7 @@ import React from "react";
 /* A crash or a missing code chunk (old tab after a new deploy) used to leave a blank white page.
    Chunk errors reload once automatically; anything else shows a small recovery card. */
 const KEY = "6a7_chunk_reload";
-const isChunkError = (err) => /dynamically imported module|Importing a module script failed|Failed to fetch|ChunkLoadError|Loading chunk/i.test(String(err?.message || err));
+const isChunkError = (err) => /dynamically imported module|Importing a module script failed|Failed to fetch|ChunkLoadError|Loading chunk|reading 'default'/i.test(String(err?.message || err));
 
 export function reloadOnceForChunk() {
   const last = Number(sessionStorage.getItem(KEY) || 0);

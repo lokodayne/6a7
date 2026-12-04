@@ -6,6 +6,7 @@ import "./styles/ecosystem.css";
 import "./styles/motion-theme.css";
 import "./styles/v2.css";
 import "./styles/pages.css";
+import "./styles/uxkit.css";
 import { I18nProvider } from "./context/I18nContext";
 import { ToastProvider } from "./context/ToastContext";
 import { PrefsProvider } from "./app/PrefsContext";

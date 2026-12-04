@@ -1,3 +1,4 @@
+import DayNightSwitch from "../ui/DayNightSwitch";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Icon from "../components/Icons";
 import { LangSwitch, useI18n } from "../context/I18nContext";
@@ -209,13 +210,14 @@ export function Header({ user, onOpenAuth, onOpenProfile, onLogout, onOpenSearch
               <span className="sh-search-label">{L("Tìm kiếm", "Search")}</span>
               <kbd>⌘K</kbd>
             </button>
-            <IconButton
-              icon={isDark ? "sun" : "moon"}
-              label={isDark ? L("Chế độ sáng", "Light mode") : L("Chế độ tối", "Dark mode")}
-              className="sh-icon sh-theme"
-              onClick={() => {
+            <DayNightSwitch
+              className="sh-theme-switch"
+              scale={0.36}
+              checked={isDark}
+              label={L("Chế độ tối", "Dark mode")}
+              onChange={(v) => {
                 sfx("whoosh");
-                setPref("theme", isDark ? "light" : "dark");
+                setPref("theme", v ? "dark" : "light");
               }}
             />
             <span className="sh-lang"><LangSwitch /></span>

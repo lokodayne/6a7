@@ -1,1 +1,1 @@
-﻿{"version":"0.0.1","configurations":[{"name":"6a7-dev","runtimeExecutable":"npm","runtimeArgs":["run","dev","--","--port","5173","--strictPort"],"port":5173}]}
+{"version":"0.0.1","configurations":[{"name":"6a7-dev","runtimeExecutable":"npm","runtimeArgs":["run","dev","--","--port","5173","--strictPort"],"port":5173},{"name":"6a7-local","url":"http://localhost:8797","port":8797}]}

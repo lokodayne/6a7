@@ -6,6 +6,7 @@ const v2 = require("../lib/v2");
 const push = require("../lib/push");
 const extras = require("../lib/extras");
 const chatx = require("../lib/chatx");
+const adminx = require("../lib/adminx");
 
 /* Keep work alive after the response on Vercel (waitUntil); plain promise locally. */
 let vercelWaitUntil = null;
@@ -145,7 +146,15 @@ async function handler(req, res) {
     const repo = (await dbLib.getRepo());
     const secret = (await repo.getAuthSecret());
     (await repo.pruneStaleCalls());
-    const currentUser = await getAuthUser(req, repo, secret);
+    let currentUser = await getAuthUser(req, repo, secret);
+    /* Locked accounts act as signed out everywhere */
+    if (currentUser && String(currentUser.username || "").toLowerCase() !== dbLib.ADMIN_USERNAME) {
+      const ban = await adminx.banOf(repo, currentUser.id);
+      if (ban) {
+        if (pathname === "/api/bootstrap" || pathname === "/api/chat/sync" || pathname.startsWith("/api/auth/")) currentUser = null;
+        else return sendJson(res, 403, { error: adminx.banMessage(ban), banned: true });
+      }
+    }
 
     /* ---------- Real online status (heartbeat) ---------- */
     if (pathname === "/api/presence" && method === "POST") {
@@ -167,6 +176,17 @@ async function handler(req, res) {
         issueUserToken, rateLimited: v2.rateLimited, clientIp: v2.clientIp
       });
       if (handled) return;
+    }
+
+    /* ---------- Account management (roles, locks, password resets) ---------- */
+    if (pathname.startsWith("/api/adminx/")) {
+      if (!currentUser) return sendJson(res, 401, { error: "Vui lòng đăng nhập." });
+      const handled = await adminx.handleAdminX({
+        req, res, pathname, method, repo, currentUser, readJsonBody, sendJson,
+        ADMIN_USERNAME: dbLib.ADMIN_USERNAME, formatUserRow: dbLib.formatUserRow, hashPassword: dbLib.hashPassword
+      });
+      if (handled) return;
+      return sendJson(res, 404, { error: "Không tìm thấy." });
     }
 
     /* ---------- Chat: edit, recall, moderators, mutes ---------- */
@@ -234,6 +254,10 @@ async function handler(req, res) {
 
       if (!userRow || !dbLib.verifyPassword(password, userRow.salt, userRow.password_hash)) {
         return sendJson(res, 401, { error: "Sai username hoặc mật khẩu." });
+      }
+      const lockBan = String(userRow.username || "").toLowerCase() === dbLib.ADMIN_USERNAME ? null : await adminx.banOf(repo, userRow.id);
+      if (lockBan) {
+        return sendJson(res, 403, { error: adminx.banMessage(lockBan), banned: true });
       }
       if (userRow.presence === "invisible") {
         (await repo.updateUserProfile(userRow.id, {

@@ -12,6 +12,7 @@ import {
 import { useLook } from "../app/looks";
 import { LookAvatar, LookBanner, LookName, cardStyle, frameClass, frameStyle } from "../ui/cosmetics";
 import { OAuthRow, OrDivider } from "./OAuthButtons";
+import AuthForm from "../ui/AuthForm";
 
 /* ========================================================================
    1. Fullscreen Lightbox Modal
@@ -104,11 +105,7 @@ export function AuthModal({ open, initialMode, onClose, onAuthSuccess }) {
   const { showToast } = useToast();
 
   const [mode, setMode] = useState(initialMode || "login");
-  const [displayName, setDisplayName] = useState("");
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
   const [feedback, setFeedback] = useState("");
-  const [submitting, setSubmitting] = useState(false);
   const [savedAccounts, setSavedAccounts] = useState([]);
   const cardRef = useRef(null);
 
@@ -116,7 +113,6 @@ export function AuthModal({ open, initialMode, onClose, onAuthSuccess }) {
     if (open) {
       setMode(initialMode === "register" ? "register" : "login");
       setFeedback("");
-      setPassword("");
       setSavedAccounts(loadSavedAccounts());
     }
   }, [open, initialMode]);
@@ -130,37 +126,6 @@ export function AuthModal({ open, initialMode, onClose, onAuthSuccess }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setFeedback("");
-    setSubmitting(true);
-    try {
-      const endpoint = mode === "register" ? "/api/auth/register" : "/api/auth/login";
-      const payload =
-        mode === "register"
-          ? { username: username.trim(), password, displayName: displayName.trim() }
-          : { username: username.trim(), password };
-      const data = await apiRequest(endpoint, { method: "POST", body: payload, token: "" });
-      setStoredToken(data.token);
-      rememberAccount(data.user, data.token);
-      showToast(
-        mode === "register"
-          ? `Chào mừng ${data.user.displayName} gia nhập lớp 6A7!`
-          : `Xin chào ${data.user.displayName}!`
-      );
-      setUsername("");
-      setPassword("");
-      setDisplayName("");
-      onAuthSuccess(data.user, data.token);
-      onClose();
-    } catch (err) {
-      setFeedback(err.message);
-      triggerShake(cardRef.current);
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   const quickSwitch = async (acc) => {
     setFeedback("");
     try {
@@ -172,7 +137,6 @@ export function AuthModal({ open, initialMode, onClose, onAuthSuccess }) {
     } catch {
       setFeedback(`Phiên của @${acc.username} đã hết hạn. Vui lòng đăng nhập lại.`);
       setMode("login");
-      setUsername(acc.username);
     }
   };
 
@@ -227,62 +191,24 @@ export function AuthModal({ open, initialMode, onClose, onAuthSuccess }) {
         <OAuthRow onError={(m) => setFeedback(m)} />
         <OrDivider text={mode === "register" ? "hoặc tạo tài khoản 6A7" : "hoặc dùng tài khoản 6A7"} />
 
-        <form id="auth-form" className="auth-form" autoComplete="on" onSubmit={handleSubmit}>
-          {mode === "register" && (
-            <>
-              <label className="field-group">
-                <span className="field-label">{t("auth_display_label")}</span>
-                <input
-                  type="text"
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder={t("auth_display_ph")}
-                  maxLength={32}
-                />
-              </label>
-            </>
-          )}
-          <label className="field-group">
-            <span className="field-label">{t("auth_user_label")}</span>
-            <input
-              type="text"
-              id="auth-username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              placeholder={t("auth_user_ph")}
-              required
-              minLength={3}
-              maxLength={24}
-              autoComplete="username"
-            />
-          </label>
-          <label className="field-group">
-            <span className="field-label">{t("auth_pass_label")}</span>
-            <input
-              type="password"
-              id="auth-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder={t("auth_pass_ph")}
-              required
-              minLength={4}
-              maxLength={128}
-              autoComplete={mode === "register" ? "new-password" : "current-password"}
-            />
-          </label>
-          {feedback && (
-            <p className="form-feedback is-error" id="auth-feedback" aria-live="polite">
-              {feedback}
-            </p>
-          )}
-          <button type="submit" id="auth-submit-btn" className="btn-3d auth-submit-btn" disabled={submitting}>
-            {submitting
-              ? "..."
-              : mode === "register"
-                ? t("auth_submit_register")
-                : t("auth_submit_login")}
-          </button>
-        </form>
+        <AuthForm
+          key={mode}
+          mode={mode}
+          className="auth-uxform"
+          onSubmit={(payload) => apiRequest(mode === "register" ? "/api/auth/register" : "/api/auth/login", { method: "POST", body: payload, token: "" })}
+          onDone={(data) => {
+            setStoredToken(data.token);
+            rememberAccount(data.user, data.token);
+            showToast(mode === "register" ? `Chào mừng ${data.user.displayName} gia nhập lớp 6A7!` : `Xin chào ${data.user.displayName}!`, { type: "success" });
+            onAuthSuccess(data.user, data.token);
+            onClose();
+          }}
+        />
+        {feedback && (
+          <p className="form-feedback is-error" id="auth-feedback" aria-live="polite">
+            {feedback}
+          </p>
+        )}
 
         {savedAccounts.length > 0 && (
           <div className="saved-accounts-wrap">

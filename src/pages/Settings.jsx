@@ -1,3 +1,4 @@
+import DayNightSwitch from "../ui/DayNightSwitch";
 import React, { useEffect, useState } from "react";
 import Icon from "../components/Icons";
 import { useI18n } from "../context/I18nContext";
@@ -104,7 +105,10 @@ export default function Settings({ user, onOpenAuth, onOpenProfile }) {
         <section className="ui-card set-card" data-reveal="up">
           <h2 className="ui-h3">🎨 {L("Giao diện", "Appearance")}</h2>
           <Row title={L("Chủ đề", "Theme")}>
-            <Segmented value={prefs.theme === "dark" ? "dark" : "light"} onChange={(v) => setPref("theme", v)} label={L("Chủ đề", "Theme")} options={[{ value: "light", label: L("Sáng", "Light"), icon: "sun" }, { value: "dark", label: L("Tối", "Dark"), icon: "moon" }]} />
+            <div className="st-theme-row">
+              <DayNightSwitch scale={0.55} checked={prefs.theme === "dark"} onChange={(v) => setPref("theme", v ? "dark" : "light")} label={L("Chế độ tối", "Dark mode")} />
+              <span>{prefs.theme === "dark" ? L("Đang dùng giao diện tối", "Dark theme on") : L("Đang dùng giao diện sáng", "Light theme on")}</span>
+            </div>
           </Row>
           <Row title={L("Màu nhấn", "Accent colour")}>
             <div className="set-accents" role="radiogroup" aria-label={L("Màu nhấn", "Accent colour")}>

@@ -28,6 +28,7 @@ import * as audio from "./shell/audio";
 const ChatPage = lazy(() => import("./components/ChatPage"));
 const MemberDashboard = lazy(() => import("./components/MemberDashboard"));
 const PwaLogin = lazy(() => import("./components/PwaLogin"));
+const SpotifyDock = lazy(() => import("./shell/SpotifyDock"));
 const PAGES = {
   home: lazy(() => import("./pages/Home")),
   about: lazy(() => import("./pages/About")),
@@ -66,6 +67,22 @@ class PageBoundary extends React.Component {
     }
     return this.props.children;
   }
+}
+
+/* Chat-shaped placeholder while the chat bundle downloads */
+function ChatSkeleton() {
+  return (
+    <div className="cx-skel-screen" aria-busy="true" aria-label="Đang mở Chat 6A7">
+      <aside><span className="sk sk-av" />{Array.from({ length: 6 }, (_, i) => <span key={i} className="sk sk-line" style={{ width: `${60 + ((i * 17) % 30)}%` }} />)}</aside>
+      <main>
+        <span className="sk sk-bar" />
+        {Array.from({ length: 6 }, (_, i) => (
+          <div key={i} className="sk-msg"><span className="sk sk-av" /><div><span className="sk sk-line" style={{ width: "22%" }} /><span className="sk sk-line" style={{ width: `${40 + ((i * 23) % 45)}%` }} /></div></div>
+        ))}
+        <span className="sk sk-input" />
+      </main>
+    </div>
+  );
 }
 
 function IntroLoader() {
@@ -211,6 +228,7 @@ function SiteLayout({ route, user, onOpenAuth, onOpenProfile, onLogout, onOpenAd
         </PageBoundary>
       </main>
       <Footer onOpenAdmin={onOpenAdmin} />
+      <Suspense fallback={null}><SpotifyDock visible={route.section === "home" || route.section === "about"} /></Suspense>
       <BackToTop />
       <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
       <ChallengeWatcher />
@@ -240,6 +258,7 @@ export default function App() {
   const [callCounts, setCallCounts] = useState({});
   const [typing, setTyping] = useState([]);
   const [chatPerms, setChatPerms] = useState(null);
+  const [messagesFor, setMessagesFor] = useState("");
   const [pendingCall, setPendingCall] = useState("");
 
   const [authModal, setAuthModal] = useState({ open: false, mode: "login" });
@@ -279,6 +298,7 @@ export default function App() {
       setIfChanged("user", data.user || null, setUser);
       if (Array.isArray(data.channels)) setIfChanged("channels", data.channels, setChannels);
       setIfChanged("messages", Array.isArray(data.messages) ? data.messages : [], setMessages);
+      setMessagesFor(data.activeChannel || channelId);
       if (data.chat) setIfChanged("chatPerms", data.chat, setChatPerms);
       setIfChanged("members", Array.isArray(data.members) ? data.members : [], setMembers);
       setIfChanged("submissions", Array.isArray(data.submissions) ? data.submissions : [], setSubmissions);
@@ -302,6 +322,7 @@ export default function App() {
       const data = await apiRequest(`/api/chat/sync?channel=${encodeURIComponent(channelId)}`);
       if (data.activeChannel !== channelId) return;
       setIfChanged("messages", data.messages || [], setMessages);
+      setMessagesFor(channelId);
       setIfChanged("members", data.members || [], setMembers);
       setIfChanged("friends", data.friends || { friends: [], incoming: [], outgoing: [] }, setFriendsData);
       setIfChanged("groups", data.groups || [], setGroups);
@@ -502,7 +523,7 @@ export default function App() {
     );
   } else if (route.section === "chat") {
     body = (
-      <Suspense fallback={<div className="chat-auth-screen"><p style={{ color: "#fff" }}>Đang mở Chat 6A7...</p></div>}>
+      <Suspense fallback={<ChatSkeleton />}>
         <ChatPage
           user={user}
           channels={channels}
@@ -515,6 +536,7 @@ export default function App() {
           callCounts={callCounts}
           typing={typing}
           chatPerms={chatPerms}
+          loading={messagesFor !== activeChannel}
           pendingCall={pendingCall}
           onClearPendingCall={() => setPendingCall("")}
           onRefresh={refreshChat}

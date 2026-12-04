@@ -286,7 +286,24 @@ const Message = memo(function Message({ m, grouped, myId, myName, nameSet, perms
   );
 });
 
-const MessageList = memo(function MessageList({ messages, myId, channelKey, emptyText, callCounts = {}, ...msgProps }) {
+function MessageSkeleton() {
+  return (
+    <div className="cx-messages cx-msg-skel" aria-busy="true" aria-label="Đang tải tin nhắn">
+      {Array.from({ length: 7 }, (_, i) => (
+        <div key={i} className="cx-skel-row">
+          <span className="sk sk-av" />
+          <div>
+            <span className="sk sk-line" style={{ width: `${14 + ((i * 7) % 12)}%` }} />
+            <span className="sk sk-line" style={{ width: `${35 + ((i * 29) % 50)}%` }} />
+            {i % 3 === 1 && <span className="sk sk-line" style={{ width: "28%" }} />}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const MessageList = memo(function MessageList({ messages, myId, channelKey, emptyText, callCounts = {}, loading = false, ...msgProps }) {
   const scroller = useRef(null);
   const nearBottom = useRef(true);
   const [unseen, setUnseen] = useState(0);
@@ -339,7 +356,8 @@ const MessageList = memo(function MessageList({ messages, myId, channelKey, empt
 
   return (
     <div className="cx-scroll-wrap">
-      <div className="cx-messages" ref={scroller} onScroll={onScroll} aria-live="polite">
+      {loading && messages.length === 0 ? <MessageSkeleton /> : null}
+      <div className="cx-messages" ref={scroller} onScroll={onScroll} aria-live="polite" hidden={loading && messages.length === 0}>
         {messages.length === 0 ? (
           <div className="cx-empty">
             <span aria-hidden="true">👋</span>
@@ -811,6 +829,7 @@ export default function ChatPage({
   callCounts,
   typing = [],
   chatPerms = null,
+  loading = false,
   pendingCall = "",
   onClearPendingCall,
   onRefresh,
@@ -1367,6 +1386,7 @@ export default function ChatPage({
 
         <MessageList
           messages={visible}
+          loading={loading && !search}
           myId={user.id}
           channelKey={activeChannel}
           onReact={react}

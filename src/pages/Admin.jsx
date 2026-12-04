@@ -12,6 +12,7 @@ import { MemoryEditor } from "../ui/memory";
 import { DEFAULT_TIMETABLE } from "../ui/Timetable";
 import { EventEditor } from "./Events";
 import { AlbumAdmin } from "./Albums";
+import AdminAccounts from "./AdminAccounts";
 
 const TABS = [
   ["overview", "grid", "Tổng quan", "Overview"],
@@ -21,7 +22,7 @@ const TABS = [
   ["students", "users", "Thành viên", "Students"],
   ["moderation", "check", "Kiểm duyệt", "Moderation"],
   ["media", "upload", "Tệp Media", "Media files"],
-  ["users", "user", "Tài khoản", "Accounts"],
+  ["users", "user", "Tài khoản & quyền", "Accounts & roles"],
   ["logs", "fileText", "Nhật ký", "Activity log"],
   ["settings", "sparkles", "Cài đặt web & SEO", "Site & SEO"],
   ["backup", "download", "Sao lưu", "Backup"]
@@ -564,6 +565,7 @@ function SiteSettings() {
       seoTitle: s.seoTitle || "",
       seoDescription: s.seoDescription || "",
       guestbookModeration: Boolean(s.guestbookModeration),
+      spotify: s.spotify ? `https://open.spotify.com/${s.spotify}` : "",
       schedule: {
         ...DEFAULT_TIMETABLE,
         ...rawSc,
@@ -610,6 +612,9 @@ function SiteSettings() {
         <Field label={L("Phương châm", "Motto")} id="st-m"><input id="st-m" className="ui-input" maxLength={200} value={f.motto} onChange={set("motto")} /></Field>
         <Field label={L("Câu chuyện của lớp (trang Về lớp)", "Class story (About page)")} id="st-st"><textarea id="st-st" className="ui-input" rows={4} maxLength={4000} value={f.story} onChange={set("story")} /></Field>
         <label className="ui-check"><input type="checkbox" checked={f.guestbookModeration} onChange={set("guestbookModeration")} /> {L("Duyệt lưu bút trước khi hiển thị", "Review guestbook notes before they appear")}</label>
+        <Field label={L("🎵 Nhạc nền trang giới thiệu (link Spotify)", "🎵 Intro music (Spotify link)")} id="s-spotify" hint={L("Dán link playlist, album hoặc bài hát từ Spotify (Chia sẻ → Sao chép liên kết). Để trống để dùng nhạc mặc định.", "Paste a Spotify playlist, album or track link. Leave empty for the default.")}>
+          <input id="s-spotify" className="ui-input" type="url" placeholder="https://open.spotify.com/playlist/…" value={f.spotify || ""} onChange={set("spotify")} />
+        </Field>
       </div>
       <div className="ui-card">
         <p className="ui-card-title">🔎 SEO</p>
@@ -849,7 +854,7 @@ export default function Admin({ route, onOpenAdmin, onOpenLegacyAdmin, onLockAdm
     students: <StudentsAdmin />,
     moderation: <Moderation />,
     media: <MediaAdmin />,
-    users: <UsersAdmin onOpenLegacyAdmin={onOpenLegacyAdmin} />,
+    users: <AdminAccounts onOpenLegacyAdmin={onOpenLegacyAdmin} />,
     logs: <Logs />,
     settings: <SiteSettings />,
     backup: <Backup />

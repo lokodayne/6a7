@@ -1,3 +1,4 @@
+import FileDrop from "../ui/FileDrop";
 import React, { useEffect, useRef, useState } from "react";
 import { useToast } from "../context/ToastContext";
 import { apiRequest, validateSlugClient } from "../lib/api";
@@ -908,7 +909,7 @@ export default function GamesHub({ projects, classroomItems, onRefresh, onOpenPr
           <input type="text" className="eco-input" value={gameTitle} onChange={(e) => setGameTitle(e.target.value)} placeholder="Tên trò chơi HTML..." required />
           <input type="text" className="eco-input" value={gameDesc} onChange={(e) => setGameDesc(e.target.value)} placeholder="Hướng dẫn cách chơi ngắn..." />
           <input type="text" className="eco-input" value={gameSlug} onChange={(e) => setGameSlug(e.target.value)} placeholder="Đường dẫn riêng tùy chọn (ví dụ: game-cua-toi — tự kiểm tra không trùng root)" />
-          <input type="file" accept=".html,.htm,text/html" onChange={(e) => onHtmlFile(e.target.files?.[0])} />
+          <FileDrop accept=".html,.htm,text/html" maxBytes={2 * 1024 * 1024} title="Thả file .html trò chơi vào đây" label="Chọn file HTML trò chơi" chosen={gameHtml ? { name: gameTitle ? `${gameTitle}.html` : "game.html", meta: `${Math.round(gameHtml.length / 1024)} KB mã` } : null} onFile={onHtmlFile} />
           <textarea
             className="eco-textarea"
             rows={8}

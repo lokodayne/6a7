@@ -851,6 +851,7 @@ export default function ChatPage({
   const [stageOpen, setStageOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [pending, setPending] = useState([]);
+  const [reactOver, setReactOver] = useState({}); /* messageId -> reactions shown before the server confirms */
   const [friendName, setFriendName] = useState("");
   const [groupName, setGroupName] = useState("");
   const [groupMembers, setGroupMembers] = useState("");
@@ -903,12 +904,13 @@ export default function ChatPage({
     const ids = new Set(messages.map((m) => m.id));
     const extra = pending.filter((p) => !ids.has(p.serverId));
     let list = extra.length ? [...messages, ...extra] : messages;
+    if (Object.keys(reactOver).length) list = list.map((m) => (reactOver[m.id] ? { ...m, reactions: reactOver[m.id] } : m));
     if (search.trim()) {
       const q = search.toLowerCase();
       list = list.filter((m) => (m.text || "").toLowerCase().includes(q) || (m.username || "").toLowerCase().includes(q) || (m.displayName || "").toLowerCase().includes(q));
     }
     return list;
-  }, [messages, pending, search]);
+  }, [messages, pending, search, reactOver]);
   const pinned = useMemo(() => messages.filter((m) => m.pinned), [messages]);
   const sideMembers = activeGroup ? activeGroup.members : members;
   const online = sideMembers.filter((m) => m.presence === "online" || m.presence === "idle" || m.presence === "dnd");
@@ -939,9 +941,10 @@ export default function ChatPage({
       setPending((p) => [...p, temp]);
       try {
         const res = await apiRequest("/api/messages", { method: "POST", body: { channel: ch, text, attachment, replyTo: reply ? reply.id : "" } });
-        setPending((p) => p.map((x) => (x.id === tempId ? { ...x, serverId: res.message.id, text: res.message.text } : x)));
+        /* delivered: show it as sent right away; the list refresh replaces it */
+        setPending((p) => p.map((x) => (x.id === tempId ? { ...x, ...res.message, id: tempId, pending: false, serverId: res.message.id } : x)));
         if (res.message.censored) toast("Tin nhắn có từ ngữ không phù hợp nên đã bị che ****");
-        await onRefresh();
+        onRefresh();
       } catch (err) {
         setPending((p) => p.filter((x) => x.id !== tempId));
         toast(err.message);
@@ -960,14 +963,33 @@ export default function ChatPage({
     apiRequest("/api/chat/typing", { method: "POST", body: { channel: channelRef.current, stop: !on } }).catch(() => {});
   }, []);
 
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
+  /* server copy arrived: drop the local reaction overrides */
+  useEffect(() => setReactOver((o) => (Object.keys(o).length ? {} : o)), [messages]);
   const react = useCallback(
     async (messageId, emoji) => {
+      const uid = user?.id;
+      setReactOver((o) => {
+        const base = o[messageId] || messagesRef.current.find((m) => m.id === messageId)?.reactions || {};
+        const next = { ...base };
+        const list = next[emoji] || [];
+        next[emoji] = list.includes(uid) ? list.filter((x) => x !== uid) : [...list, uid];
+        if (!next[emoji].length) delete next[emoji];
+        return { ...o, [messageId]: next };
+      });
       try {
         await apiRequest("/api/messages/react", { method: "POST", body: { messageId, emoji } });
         onRefresh();
-      } catch {}
+      } catch {
+        setReactOver((o) => {
+          const n = { ...o };
+          delete n[messageId];
+          return n;
+        });
+      }
     },
-    [onRefresh]
+    [onRefresh, user?.id]
   );
   const pin = useCallback(
     async (messageId) => {

@@ -1,7 +1,8 @@
 import React, { Suspense, lazy, useEffect, useRef } from "react";
 import { usePrefs } from "../app/PrefsContext";
 
-const Background3D = lazy(() => import("../components/Background3D"));
+/* decorative only: if its chunk fails to load, show nothing instead of breaking the page */
+const Background3D = lazy(() => import("../components/Background3D").catch(() => ({ default: () => null })));
 
 /* Custom cursor disabled per user preference — always keep native OS cursor */
 export function CursorFX() {

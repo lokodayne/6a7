@@ -10,10 +10,14 @@ import { Avatar, Button, EmptyState, Field, Modal, Skeleton, timeAgo, useConfirm
 
 const ROLE_META = {
   admin: { vi: "Admin", icon: "👑", cls: "is-admin" },
+  dev: { vi: "Dev", icon: "💻", cls: "is-dev" },
   teacher: { vi: "Giáo viên", icon: "🎓", cls: "is-teacher" },
+  staff: { vi: "Staff", icon: "🧑‍💼", cls: "is-staff" },
   mod: { vi: "QTV chat", icon: "🛡️", cls: "is-mod" },
   student: { vi: "Học sinh", icon: "📘", cls: "is-student" }
 };
+const LEVEL = { student: 0, mod: 1, staff: 2, teacher: 3, dev: 3, admin: 9 };
+const ROLE_ORDER = ["student", "mod", "staff", "teacher", "dev"];
 const SORTS = [
   ["name", "Tên A→Z"],
   ["recent", "Hoạt động gần đây"],
@@ -177,6 +181,7 @@ export default function AdminAccounts({ onOpenLegacyAdmin }) {
   const stats = useMemo(() => ({
     all: users.length,
     teacher: users.filter((u) => u.roleKey === "teacher" || u.roleKey === "admin").length,
+    team: users.filter((u) => u.roleKey === "dev" || u.roleKey === "staff").length,
     mod: users.filter((u) => u.roleKey === "mod").length,
     student: users.filter((u) => u.roleKey === "student").length,
     online: users.filter(isOnline).length,
@@ -188,7 +193,7 @@ export default function AdminAccounts({ onOpenLegacyAdmin }) {
     const f = fold(q.trim());
     let list = users.filter((u) => {
       if (f && !fold(`${u.displayName} ${u.username} ${(u.badges || []).join(" ")}`).includes(f)) return false;
-      if (roleF !== "all" && !(roleF === "teacher" ? u.roleKey === "teacher" || u.roleKey === "admin" : u.roleKey === roleF)) return false;
+      if (roleF !== "all" && !(roleF === "teacher" ? u.roleKey === "teacher" || u.roleKey === "admin" : roleF === "team" ? u.roleKey === "dev" || u.roleKey === "staff" : u.roleKey === roleF)) return false;
       if (statusF === "online" && !isOnline(u)) return false;
       if (statusF === "muted" && !(u.mutedUntil > now)) return false;
       if (statusF === "banned" && !u.ban) return false;
@@ -206,7 +211,9 @@ export default function AdminAccounts({ onOpenLegacyAdmin }) {
     return list;
   }, [users, q, roleF, statusF, sort]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const manageable = (u) => u.roleKey !== "admin" && (me.isRoot || u.roleKey !== "teacher");
+  const myLevel = me.isRoot ? 9 : me.level ?? 3;
+  const grantable = me.grantable || ROLE_ORDER.filter((r) => me.isRoot || LEVEL[r] < myLevel);
+  const manageable = (u) => u.roleKey !== "admin" && (me.isRoot || (LEVEL[u.roleKey] ?? 0) < myLevel);
   const run = async (id, fn, okMsg) => {
     setBusy(id);
     setMenu("");
@@ -262,13 +269,14 @@ export default function AdminAccounts({ onOpenLegacyAdmin }) {
         {[
           ["all", "👥", "Tổng", stats.all],
           ["teacher", "🎓", "Giáo viên", stats.teacher],
+          ["team", "💻", "Dev & Staff", stats.team],
           ["mod", "🛡️", "QTV chat", stats.mod],
           ["student", "📘", "Học sinh", stats.student],
           ["online", "🟢", "Đang online", stats.online],
           ["muted", "🔇", "Bị cấm chat", stats.muted],
           ["banned", "🔒", "Bị khóa", stats.banned]
         ].map(([k, ic, label, n]) => {
-          const isRole = ["all", "teacher", "mod", "student"].includes(k);
+          const isRole = ["all", "teacher", "team", "mod", "student"].includes(k);
           const on = isRole ? roleF === k && statusF === "all" : statusF === k;
           return (
             <button key={k} type="button" className={`acx-stat${on ? " is-on" : ""}`} onClick={() => { if (isRole) { setRoleF(k); setStatusF("all"); } else { setStatusF(on ? "all" : k); } }}>
@@ -302,9 +310,9 @@ export default function AdminAccounts({ onOpenLegacyAdmin }) {
           <div className="acx-bulk" role="toolbar" aria-label="Thao tác hàng loạt">
             <b>Đã chọn {sel.size}</b>
             <span>Đặt vai trò:</span>
-            <Button size="sm" variant="soft" loading={busy === "bulk"} onClick={() => setRole([...sel], "student").then(() => setSel(new Set()))}>📘 Học sinh</Button>
-            <Button size="sm" variant="soft" loading={busy === "bulk"} onClick={() => setRole([...sel], "mod").then(() => setSel(new Set()))}>🛡️ QTV chat</Button>
-            {me.isRoot && <Button size="sm" variant="soft" loading={busy === "bulk"} onClick={() => setRole([...sel], "teacher").then(() => setSel(new Set()))}>🎓 Giáo viên</Button>}
+            {grantable.map((r) => (
+              <Button key={r} size="sm" variant="soft" loading={busy === "bulk"} onClick={() => setRole([...sel], r).then(() => setSel(new Set()))}>{ROLE_META[r].icon} {ROLE_META[r].vi}</Button>
+            ))}
             <Button size="sm" variant="ghost" onClick={() => setSel(new Set())}>Bỏ chọn</Button>
           </div>
         )}
@@ -314,7 +322,7 @@ export default function AdminAccounts({ onOpenLegacyAdmin }) {
             <input type="checkbox" checked={allSel} onChange={() => setSel(allSel ? new Set() : new Set(selectable.map((u) => u.id)))} disabled={!selectable.length} />
             <span>Chọn tất cả ({shown.length} tài khoản)</span>
           </label>
-          <small className="ui-muted">{me.isRoot ? "Bạn là admin: cấp được mọi vai trò." : "Giáo viên cấp được vai trò Học sinh và QTV chat."}</small>
+          <small className="ui-muted">{me.isRoot ? "Bạn là admin: cấp được mọi vai trò." : `Bạn cấp được: ${grantable.map((r) => ROLE_META[r].vi).join(", ")}.`}</small>
         </div>
 
         {!data ? (
@@ -361,9 +369,9 @@ export default function AdminAccounts({ onOpenLegacyAdmin }) {
                       onChange={(e) => setRole([u.id], e.target.value)}
                       aria-label={`Vai trò của ${u.displayName}`}
                     >
-                      <option value="student">📘 Học sinh</option>
-                      <option value="mod">🛡️ QTV chat</option>
-                      {(me.isRoot || u.roleKey === "teacher") && <option value="teacher">🎓 Giáo viên</option>}
+                      {ROLE_ORDER.filter((r) => grantable.includes(r) || r === u.roleKey).map((r) => (
+                        <option key={r} value={r}>{ROLE_META[r].icon} {ROLE_META[r].vi}</option>
+                      ))}
                     </select>
                   ) : (
                     <span className={`acx-role is-static ${meta.cls}`}>{meta.icon} {meta.vi}</span>
@@ -403,7 +411,7 @@ export default function AdminAccounts({ onOpenLegacyAdmin }) {
                             <button type="button" role="menuitem" className="is-danger" onClick={() => remove(u)}>🗑️ Xóa tài khoản</button>
                           </>
                         )}
-                        {!can && <small>{u.roleKey === "admin" ? "Tài khoản quản trị gốc."  : "Chỉ admin quản lý được giáo viên."}</small>}
+                        {!can && <small>{u.roleKey === "admin" ? "Tài khoản quản trị gốc."  : "Chỉ cấp cao hơn mới quản lý được tài khoản này."}</small>}
                       </div>
                     )}
                   </div>

@@ -36,7 +36,7 @@ const PAGES = {
   memories: lazy(() => import("./pages/Memories")),
   albums: lazy(() => import("./pages/Albums")),
   events: lazy(() => import("./pages/Events")),
-  timeline: lazy(() => import("./pages/Timeline")),
+  timeline: lazy(() => import("./pages/Events")), /* Dòng thời gian removed; old links land on Sự kiện */
   guestbook: lazy(() => import("./pages/Guestbook")),
   games: lazy(() => import("./pages/Games")),
   yearbook: lazy(() => import("./pages/Yearbook")),
@@ -315,8 +315,13 @@ export default function App() {
 
   /* Small, frequent sync used by /chat (messages, members, friends, groups, call counts) */
   const syncInFlight = useRef(false);
+  const syncAgain = useRef("");
   const syncChat = useCallback(async (channelId) => {
-    if (syncInFlight.current) return;
+    /* a refresh asked for while one is running runs right after it, instead of being dropped */
+    if (syncInFlight.current) {
+      syncAgain.current = channelId;
+      return;
+    }
     syncInFlight.current = true;
     try {
       const data = await apiRequest(`/api/chat/sync?channel=${encodeURIComponent(channelId)}`);
@@ -332,8 +337,13 @@ export default function App() {
     } catch {
     } finally {
       syncInFlight.current = false;
+      const next = syncAgain.current;
+      syncAgain.current = "";
+      if (next) syncChatRef.current(next);
     }
   }, [setIfChanged]);
+  const syncChatRef = useRef(syncChat);
+  syncChatRef.current = syncChat;
 
   const channelRef = useRef(activeChannel);
   channelRef.current = activeChannel;
@@ -341,9 +351,16 @@ export default function App() {
   const refreshChat = useCallback(() => syncChat(channelRef.current), [syncChat]);
   const refreshAll = useCallback(() => fetchBootstrap(channelRef.current), [fetchBootstrap]);
 
+  const booted = useRef(false);
   useEffect(() => {
+    /* switching channels inside chat only needs the light sync */
+    if (booted.current && user && route.section === "chat") {
+      syncChat(activeChannel);
+      return;
+    }
+    booted.current = true;
     fetchBootstrap(activeChannel);
-  }, [activeChannel, fetchBootstrap]);
+  }, [activeChannel, fetchBootstrap]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* Lightweight polling when in /chat or /dashboard */
   useEffect(() => {
@@ -354,7 +371,7 @@ export default function App() {
       if (isChat) syncChat(activeChannel);
       else fetchBootstrap(activeChannel);
     };
-    const id = window.setInterval(tick, isChat ? 2000 : 6000);
+    const id = window.setInterval(tick, isChat ? 1500 : 6000);
     const onVisible = () => !document.hidden && tick();
     document.addEventListener("visibilitychange", onVisible);
     return () => {
@@ -428,7 +445,7 @@ export default function App() {
   }, [openChatLink, route.section, showToast]);
 
   useEffect(() => {
-    const staffOk = route.section === "admin" && (user?.isAdmin || user?.role === "teacher" || getAdminToken());
+    const staffOk = route.section === "admin" && (user?.isAdmin || user?.canManage || user?.role === "teacher" || getAdminToken());
     if (pwa && user && route.section !== "dashboard" && route.section !== "chat" && !staffOk) navigate("/dashboard", { replace: true });
   }, [pwa, user, route.section]);
 
@@ -487,7 +504,7 @@ export default function App() {
 
   const handleOpenAdmin = useCallback(() => {
     /* Teachers and the root admin account go straight in; others need account + PIN */
-    if (getAdminToken() || user?.role === "teacher" || user?.isAdmin) navigate("/admin");
+    if (getAdminToken() || user?.role === "teacher" || user?.canManage || user?.isAdmin) navigate("/admin");
     else setAdminGateOpen(true);
   }, [user]);
 

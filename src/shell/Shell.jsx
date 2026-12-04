@@ -23,7 +23,6 @@ export const NAV = [
   { href: "/memories", section: "memories", icon: "image", vi: "Kỷ niệm", en: "Memories" },
   { href: "/members", section: "members", icon: "users", vi: "Thành viên", en: "Members" },
   { href: "/events", section: "events", icon: "star", vi: "Sự kiện", en: "Events" },
-  { href: "/timeline", section: "timeline", icon: "sort", vi: "Dòng thời gian", en: "Timeline" },
   { href: "/guestbook", section: "guestbook", icon: "chat", vi: "Lưu bút", en: "Guestbook" }
 ];
 export const MORE_NAV = [

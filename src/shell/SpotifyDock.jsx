@@ -6,7 +6,7 @@ import * as audio from "./audio";
    Browsers never let a page start sound by itself, so the listener presses ▶ inside the player;
    the player stays mounted while you browse the intro pages.
    Admin picks the playlist in Admin → Cài đặt web. */
-const DEFAULT_URI = "playlist/0vvXsWCC9xrXsKd4FyS8kM"; /* Lofi Girl — beats to relax/study to */
+const DEFAULT_URI = "playlist/37i9dQZF1DX0F4i7Q9pshJ"; /* Hot Hits Vietnam (Spotify editorial) */
 const KEY = "6a7_spotify_dock";
 
 export default function SpotifyDock({ visible }) {

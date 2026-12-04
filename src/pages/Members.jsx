@@ -122,49 +122,6 @@ function Picker({ open, onClose, students }) {
   );
 }
 
-function BirthdayCalendar({ students }) {
-  const { L, lang } = useI18n();
-  const withBd = students.map((s) => ({ s, bd: nextBirthday(s.birthday) })).filter((x) => x.bd);
-  if (!withBd.length) return <p className="ui-muted">{L("Chưa có ngày sinh nào được thêm.", "No birthdays added yet.")}</p>;
-  const next = withBd.slice().sort((a, b) => a.bd.days - b.bd.days)[0];
-  const thisMonth = new Date().getMonth() + 1;
-  return (
-    <div className="mb-bday">
-      <div className="mb-bday-next ui-card is-neu">
-        <Avatar name={next.s.name} mediaId={next.s.avatarId} size={64} ring />
-        <div>
-          <p className="ui-kicker">{next.bd.days === 0 ? L("Sinh nhật hôm nay! 🎉", "Birthday today! 🎉") : L("Sinh nhật sắp tới", "Next birthday")}</p>
-          <strong>{next.s.name}</strong>
-          <p className="ui-muted">{next.bd.date.toLocaleDateString(lang === "en" ? "en-GB" : "vi-VN", { day: "numeric", month: "long" })}</p>
-        </div>
-      </div>
-      <div className="mb-months">
-        {Array.from({ length: 12 }).map((_, i) => {
-          const list = withBd.filter((x) => x.bd.month === i + 1).sort((a, b) => a.bd.day - b.bd.day);
-          return (
-            <div key={i} className={`mb-month${i + 1 === thisMonth ? " is-now" : ""}`} data-reveal="up" style={{ "--d": `${(i % 4) * 40}ms` }}>
-              <p>{new Date(2024, i, 1).toLocaleDateString(lang === "en" ? "en-GB" : "vi-VN", { month: "long" })}</p>
-              {list.length ? (
-                <ul>
-                  {list.map(({ s, bd }) => (
-                    <li key={s.id}>
-                      <a href={`/members/${s.id}`}>
-                        <span className="mb-day">{bd.day}</span> {s.nickname || s.name}
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <small>—</small>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 function Directory({ route }) {
   const { L } = useI18n();
   const site = useSite();
@@ -204,7 +161,6 @@ function Directory({ route }) {
         <Button icon="sparkles" magnetic onClick={() => setPickerOpen(true)} disabled={!site.students.length}>
           {L("Chọn ngẫu nhiên", "Random pick")}
         </Button>
-        <Button variant="secondary" icon="star" href="#birthdays">{L("Lịch sinh nhật", "Birthdays")}</Button>
       </PageHero>
       <div className="ui-container">
         <Breadcrumbs items={[{ label: L("Trang chủ", "Home"), href: "/" }, { label: L("Thành viên", "Members") }]} />
@@ -267,11 +223,6 @@ function Directory({ route }) {
               {list.map((s, i) => <StudentCard key={s.id} s={s} index={i} />)}
             </div>
           )}
-        </section>
-
-        <section id="birthdays" className="pg-section is-tight">
-          <SectionHead kicker={L("Sinh nhật", "Birthdays")} title={L("Lịch sinh nhật cả lớp", "Class birthday calendar")} />
-          <BirthdayCalendar students={site.students} />
         </section>
 
         {site.members.length > 0 && (

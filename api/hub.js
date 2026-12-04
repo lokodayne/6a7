@@ -145,7 +145,12 @@ async function handler(req, res) {
 
     const repo = (await dbLib.getRepo());
     const secret = (await repo.getAuthSecret());
-    (await repo.pruneStaleCalls());
+    /* Call cleanup: awaited only on call routes; elsewhere at most every 15 s, off the response path */
+    if (pathname.startsWith("/api/call/")) await repo.pruneStaleCalls();
+    else if (Date.now() - (globalThis.__6a7LastPrune || 0) > 15000) {
+      globalThis.__6a7LastPrune = Date.now();
+      background(() => repo.pruneStaleCalls());
+    }
     let currentUser = await getAuthUser(req, repo, secret);
     /* Locked accounts act as signed out everywhere */
     if (currentUser && String(currentUser.username || "").toLowerCase() !== dbLib.ADMIN_USERNAME) {
@@ -154,6 +159,11 @@ async function handler(req, res) {
         if (pathname === "/api/bootstrap" || pathname === "/api/chat/sync" || pathname.startsWith("/api/auth/")) currentUser = null;
         else return sendJson(res, 403, { error: adminx.banMessage(ban), banned: true });
       }
+    }
+    /* Dev / Staff accounts get teacher-level access for this request (the stored role is untouched) */
+    if (currentUser && currentUser.role !== "teacher") {
+      const xr = await adminx.extraRoleOf(repo, currentUser.id);
+      if (xr) currentUser = { ...currentUser, real_role: currentUser.role, role: "teacher", extra_role: xr };
     }
 
     /* ---------- Real online status (heartbeat) ---------- */
@@ -521,7 +531,7 @@ async function handler(req, res) {
           username: currentUser.username,
           displayName: currentUser.display_name,
           avatarColor: currentUser.avatar_color,
-          role: currentUser.role || "student",
+          role: currentUser.real_role || currentUser.role || "student",
           text,
           reactions: {},
           pinned: false,
@@ -759,7 +769,7 @@ async function handler(req, res) {
         description,
         category,
         authorId: currentUser.id,
-        authorRole: currentUser.role || "student",
+        authorRole: currentUser.real_role || currentUser.role || "student",
         thumbnailData,
         payloadData,
         createdAt: now

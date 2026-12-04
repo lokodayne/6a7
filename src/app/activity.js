@@ -124,7 +124,6 @@ export const CHALLENGE_POOL = [
   { id: "guest1", counter: "guestbookSigned", goal: 1, vi: "Viết 1 lời nhắn lưu bút", en: "Sign the guestbook", href: "/guestbook" },
   { id: "random2", counter: "randomDiscover", goal: 2, vi: "Khám phá ngẫu nhiên 2 lần", en: "Discover 2 random memories", href: "/" },
   { id: "react2", counter: "reactions", goal: 2, vi: "Thả 2 cảm xúc", en: "Leave 2 reactions", href: "/memories" },
-  { id: "timeline", counter: "pages:timeline", goal: 1, vi: "Ghé thăm Dòng thời gian", en: "Visit the Timeline", href: "/timeline" },
   { id: "members", counter: "pages:members", goal: 1, vi: "Xem danh sách thành viên", en: "Browse the members", href: "/members" },
   { id: "search2", counter: "searches", goal: 2, vi: "Tìm kiếm 2 lần", en: "Search twice", href: "/memories" }
 ];

@@ -11,6 +11,10 @@ import { I18nProvider } from "./context/I18nContext";
 import { ToastProvider } from "./context/ToastContext";
 import { PrefsProvider } from "./app/PrefsContext";
 import App from "./App";
+import AppErrorBoundary, { reloadOnceForChunk } from "./ui/AppErrorBoundary";
+
+/* a stale tab asking for a chunk that a new deploy removed: reload once instead of going blank */
+window.addEventListener("vite:preloadError", (e) => { if (reloadOnceForChunk()) e.preventDefault(); });
 
 if ("serviceWorker" in navigator && import.meta.env.PROD) {
   window.addEventListener("load", () => {
@@ -19,11 +23,13 @@ if ("serviceWorker" in navigator && import.meta.env.PROD) {
 }
 
 createRoot(document.getElementById("root")).render(
-  <I18nProvider>
-    <PrefsProvider>
-      <ToastProvider>
-        <App />
-      </ToastProvider>
-    </PrefsProvider>
-  </I18nProvider>
+  <AppErrorBoundary>
+    <I18nProvider>
+      <PrefsProvider>
+        <ToastProvider>
+          <App />
+        </ToastProvider>
+      </PrefsProvider>
+    </I18nProvider>
+  </AppErrorBoundary>
 );

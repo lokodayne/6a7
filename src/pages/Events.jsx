@@ -247,7 +247,7 @@ function EventsHome({ route }) {
   const { L, lang } = useI18n();
   const site = useSite();
   const [editing, setEditing] = useState(false);
-  const tab = route.query.tab || "upcoming";
+  const tab = route.query.tab === "past" ? "past" : "upcoming";
   usePageMeta(L("Sự kiện", "Events"), L("Lịch sự kiện và thời khóa biểu của lớp 6A7.", "Class 6A7 events and timetable."));
   const now = Date.now();
   const upcoming = site.events.filter((e) => Date.parse(e.endsAt || e.startsAt) >= now);
@@ -267,40 +267,11 @@ function EventsHome({ route }) {
               label={L("Danh sách sự kiện", "Event lists")}
               options={[
                 { value: "upcoming", label: L(`Sắp tới (${upcoming.length})`, `Upcoming (${upcoming.length})`) },
-                { value: "past", label: L(`Đã qua (${past.length})`, `Past (${past.length})`) },
-                { value: "timeline", label: L(`Dòng thời gian (${site.events.length})`, `Timeline (${site.events.length})`) }
+                { value: "past", label: L(`Đã qua (${past.length})`, `Past (${past.length})`) }
               ]}
             />
             <div className="ev-list">
-              {tab === "timeline" ? (
-                site.events.length ? (
-                  <ol className="ev-timeline">
-                    {site.events.slice().reverse().map((e, i) => {
-                      const d = new Date(e.startsAt);
-                      const isUp = Date.parse(e.endsAt || e.startsAt) >= now;
-                      const cat = CATS[e.category] || CATS.other;
-                      return (
-                        <li key={e.id} className={`ev-tl-item${isUp ? " is-upcoming" : ""}`} data-reveal="up" style={{ "--d": `${Math.min(i, 10) * 45}ms` }}>
-                          <span className="ev-tl-dot" aria-hidden="true">{cat[0]}</span>
-                          <a href={`/events/${e.id}`} className="ev-tl-card ui-card is-hover">
-                            <div className="ev-tl-head">
-                              <time dateTime={e.startsAt}>{formatDate(e.startsAt, lang, { day: "numeric", month: "long", year: "numeric" })}</time>
-                              <span className={`ev-tl-pill${isUp ? " is-up" : ""}`}>{isUp ? L("Sắp tới", "Upcoming") : L("Đã qua", "Past")}</span>
-                            </div>
-                            <strong>{e.title}</strong>
-                            <small>
-                              {d.toLocaleTimeString(lang === "en" ? "en-GB" : "vi-VN", { hour: "2-digit", minute: "2-digit" })}
-                              {e.location ? ` · 📍 ${e.location}` : ""}
-                            </small>
-                          </a>
-                        </li>
-                      );
-                    })}
-                  </ol>
-                ) : (
-                  <EmptyState icon="🗓️" title={L("Chưa có sự kiện nào trên dòng thời gian", "No events on the timeline yet")} text={site.viewer.isStaff ? L("Nhấn “Thêm sự kiện” để tạo.", "Use “Add event” to create one.") : ""} />
-                )
-              ) : (tab === "past" ? past : upcoming).length ? (
+              {(tab === "past" ? past : upcoming).length ? (
                 (tab === "past" ? past : upcoming).map((e, i) => <EventRow key={e.id} e={e} i={i} />)
               ) : (
                 <EmptyState icon="📅" title={tab === "past" ? L("Chưa có sự kiện đã qua", "No past events") : L("Chưa có sự kiện sắp tới", "No upcoming events")} text={site.viewer.isStaff ? L("Nhấn “Thêm sự kiện” để tạo.", "Use “Add event” to create one.") : ""} />

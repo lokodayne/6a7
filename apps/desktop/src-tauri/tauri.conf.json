@@ -1,0 +1,53 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "6A7",
+  "version": "1.0.0",
+  "identifier": "space.tapthe6a7.app",
+  "build": {
+    "frontendDist": "../fallback"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "6A7 – THCS Vân Đồn",
+        "url": "https://tapthe6a7.space/dashboard?app=desktop",
+        "width": 1200,
+        "height": 800,
+        "minWidth": 380,
+        "minHeight": 560,
+        "center": true,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "msi", "dmg", "app", "appimage", "deb", "rpm"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "category": "Education",
+    "shortDescription": "Ứng dụng lớp 6A7 – THCS Vân Đồn",
+    "longDescription": "Chat, gọi video, kỷ niệm và bảng điều khiển của lớp 6A7 – THCS Vân Đồn, Quận 4.",
+    "copyright": "Lớp 6A7 – THCS Vân Đồn",
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper" },
+      "nsis": { "languages": ["Vietnamese", "English"], "displayLanguageSelector": false }
+    },
+    "macOS": {
+      "signingIdentity": "-",
+      "minimumSystemVersion": "10.15"
+    },
+    "linux": {
+      "deb": { "section": "education" }
+    }
+  }
+}

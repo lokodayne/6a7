@@ -43,6 +43,7 @@ const PAGES = {
   settings: lazy(() => import("./pages/Settings")),
   admin: lazy(() => import("./pages/Admin")),
   offline: lazy(() => import("./pages/NotFound")),
+  download: lazy(() => import("./pages/Download")),
   notfound: lazy(() => import("./pages/NotFound"))
 };
 
@@ -67,6 +68,25 @@ class PageBoundary extends React.Component {
     }
     return this.props.children;
   }
+}
+
+/* Bảo trì: while an admin has maintenance mode on, everyone except staff sees this page */
+function MaintenanceGate({ section, user, onLogin, onLogout, children }) {
+  const site = useSite();
+  const m = site.flags?.maintenance;
+  if (!m?.on || site.viewer?.isStaff || user?.canManage || section === "admin") return children;
+  return (
+    <div className="mt-screen" role="alert">
+      <img src="/assets/header-avatar.jpg" alt="" width="84" height="84" />
+      <h1>🛠️ Web đang bảo trì</h1>
+      <p>{m.message || "Quản trị viên đang nâng cấp web. Quay lại sau ít phút nhé!"}</p>
+      {user ? (
+        <button type="button" className="ui-btn is-secondary is-md" onClick={onLogout}>Đăng xuất</button>
+      ) : (
+        <button type="button" className="ui-btn is-secondary is-md" onClick={onLogin}>Quản trị viên đăng nhập</button>
+      )}
+    </div>
+  );
 }
 
 /* Chat-shaped placeholder while the chat bundle downloads */
@@ -645,7 +665,7 @@ export default function App() {
         <LightboxProvider>
           <SecurityShield />
           <a className="skip-link" href="#main-content">{L("Chuyển đến nội dung chính", "Skip to main content")}</a>
-          {body}
+          <MaintenanceGate section={route.section} user={user} onLogin={() => openAuth("login")} onLogout={handleLogout}>{body}</MaintenanceGate>
 
           <AuthModal
             open={authModal.open}

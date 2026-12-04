@@ -30,6 +30,7 @@ export const MORE_NAV = [
   { href: "/albums", section: "albums", icon: "folder", vi: "Album", en: "Albums", descVi: "Theo sự kiện, tháng, năm học", descEn: "By event, month, school year" },
   { href: "/games", section: "games", icon: "gamepad", vi: "Trò chơi", en: "Games", descVi: "Đố vui, minigame, bình chọn", descEn: "Quizzes, mini-games, polls" },
   { href: "/yearbook", section: "yearbook", icon: "fileText", vi: "Kỷ yếu", en: "Yearbook", descVi: "Kỷ yếu thành viên lớp 6A7", descEn: "Class 6A7 member yearbook" },
+  { href: "/download", section: "download", icon: "download", vi: "Tải ứng dụng", en: "Get the app", descVi: "Windows, macOS, Linux, Android", descEn: "Windows, macOS, Linux, Android" },
   { href: "/settings", section: "settings", icon: "sparkles", vi: "Cài đặt", en: "Settings", descVi: "Giao diện, hiệu ứng, trợ năng", descEn: "Theme, motion, accessibility" }
 ];
 

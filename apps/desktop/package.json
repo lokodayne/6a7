@@ -1,0 +1,14 @@
+{
+  "name": "6a7-desktop",
+  "private": true,
+  "version": "1.0.0",
+  "description": "6A7 desktop app (Windows, macOS, Linux) — a window onto tapthe6a7.space",
+  "scripts": {
+    "tauri": "tauri",
+    "build": "tauri build",
+    "icons": "tauri icon ../../public/assets/pwa-512.png"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

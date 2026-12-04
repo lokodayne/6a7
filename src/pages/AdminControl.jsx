@@ -34,6 +34,10 @@ export default function AdminControl() {
   const [busy, setBusy] = useState("");
   const [ann, setAnn] = useState({ channel: "sanh-chung", text: "", everyone: true, pin: true });
   const [purge, setPurge] = useState({ channel: "sanh-chung", minutes: 10 });
+  const [maint, setMaint] = useState(null);
+  const [signup, setSignup] = useState(null);
+  const [pushMsg, setPushMsg] = useState({ title: "", body: "" });
+  const [exportCh, setExportCh] = useState("sanh-chung");
 
   const load = useCallback(async () => {
     try {
@@ -82,6 +86,44 @@ export default function AdminControl() {
     const label = PURGE.find(([m]) => m === purge.minutes)?.[1];
     if (!(await confirm({ title: `Xóa mọi tin nhắn ${label} ở ${ch?.label}?`, text: "Dùng khi kênh bị spam. Không thể hoàn tác.", danger: true, confirmLabel: "Xóa tin nhắn" }))) return;
     run("purge", () => apiRequest("/api/adminx/purge-channel", { method: "POST", body: purge }), (r) => `Đã xóa ${r.deleted} tin nhắn.`);
+  };
+
+  /* fill the editable forms once from the server */
+  useEffect(() => {
+    if (!data?.flags) return;
+    setMaint((m) => m || { ...data.flags.maintenance });
+    setSignup((x) => x || { ...data.flags.signup });
+  }, [data]);
+
+  const saveFlags = (key, body, ok) => run(key, () => apiRequest("/api/adminx/flags", { method: "POST", body }), ok);
+  const toggleMaint = async () => {
+    const on = !data.flags.maintenance.on;
+    if (on && !(await confirm({ title: "Bật chế độ bảo trì?", text: "Mọi người (trừ admin, giáo viên, dev, staff) sẽ chỉ thấy trang bảo trì cho tới khi bạn tắt.", danger: true, confirmLabel: "Bật bảo trì" }))) return;
+    saveFlags("maint", { maintenance: { on, message: maint?.message || "" } }, on ? "🛠️ Đã bật bảo trì." : "✅ Web đã mở lại cho mọi người.");
+  };
+  const sendPush = async (e) => {
+    e.preventDefault();
+    if (!pushMsg.title.trim()) return showToast("Nhập tiêu đề trước nhé.", { type: "error" });
+    if (!(await confirm({ title: "Gửi thông báo tới cả lớp?", text: `“${pushMsg.title}” sẽ hiện trên điện thoại / máy tính của mọi người đã bật thông báo.`, confirmLabel: "Gửi" }))) return;
+    const r = await run("push", () => apiRequest("/api/adminx/push", { method: "POST", body: { ...pushMsg, url: "/dashboard" } }), "📣 Đã gửi thông báo đẩy.");
+    if (r) setPushMsg({ title: "", body: "" });
+  };
+  const exportCsv = async () => {
+    setBusy("export");
+    try {
+      const r = await apiRequest(`/api/adminx/export?channel=${encodeURIComponent(exportCh)}`);
+      const url = URL.createObjectURL(new Blob([r.csv], { type: "text/csv;charset=utf-8" }));
+      const a = Object.assign(document.createElement("a"), { href: url, download: r.filename });
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+      showToast(`Đã xuất ${r.count} tin nhắn.`, { type: "success" });
+    } catch (e2) {
+      showToast(e2.message, { type: "error" });
+    } finally {
+      setBusy("");
+    }
   };
 
   if (err && !data) return <EmptyState icon="⚠️" title="Không mở được trung tâm điều hành" text={err} action={<Button onClick={load}>Thử lại</Button>} />;
@@ -180,6 +222,87 @@ export default function AdminControl() {
               ))}
             </ul>
           )}
+        </section>
+
+        {strong && (
+          <section className={`ui-card ctl-card${data?.flags?.maintenance.on ? " is-danger" : ""}`}>
+            <h3>🛠️ Chế độ bảo trì</h3>
+            <p className="ui-muted ctl-note">Khi bật, học sinh chỉ thấy trang bảo trì. Admin, giáo viên, dev, staff vẫn dùng web bình thường.</p>
+            {!data || !maint ? <Skeleton w="100%" h={70} r={12} /> : (
+              <div className="ctl-form">
+                <input className="ui-input" maxLength={300} value={maint.message} onChange={(e) => setMaint({ ...maint, message: e.target.value })} placeholder="Lời nhắn, VD: Đang nâng cấp, 20h mở lại nhé!" aria-label="Lời nhắn bảo trì" />
+                <div className="ctl-form is-row">
+                  <Button variant={data.flags.maintenance.on ? "primary" : "danger"} loading={busy === "maint"} onClick={toggleMaint}>
+                    {data.flags.maintenance.on ? "✅ Tắt bảo trì, mở web" : "🛠️ Bật bảo trì"}
+                  </Button>
+                  {data.flags.maintenance.on && (
+                    <Button variant="soft" loading={busy === "maint-msg"} onClick={() => saveFlags("maint-msg", { maintenance: { on: true, message: maint.message } }, "Đã cập nhật lời nhắn.")}>Lưu lời nhắn</Button>
+                  )}
+                </div>
+                <small className="ui-muted">Trạng thái: <b>{data.flags.maintenance.on ? "🔴 Đang bảo trì" : "🟢 Đang mở"}</b></small>
+              </div>
+            )}
+          </section>
+        )}
+
+        {strong && (
+          <section className="ui-card ctl-card">
+            <h3>📝 Đăng ký tài khoản mới</h3>
+            <p className="ui-muted ctl-note">Chặn người lạ tạo tài khoản. Chế độ “cần mã mời” chỉ cho đăng ký khi nhập đúng mã bạn đưa cho lớp.</p>
+            {!data || !signup ? <Skeleton w="100%" h={70} r={12} /> : (
+              <div className="ctl-form">
+                <select className="ui-input" value={signup.mode} onChange={(e) => setSignup({ ...signup, mode: e.target.value })} aria-label="Chế độ đăng ký">
+                  <option value="open">🟢 Mở cho mọi người</option>
+                  <option value="code">🔑 Cần mã mời</option>
+                  <option value="closed">⛔ Đóng đăng ký</option>
+                </select>
+                {signup.mode === "code" && (
+                  <input className="ui-input" maxLength={40} value={signup.code} onChange={(e) => setSignup({ ...signup, code: e.target.value })} placeholder="Mã mời, VD: 6a7vandon" aria-label="Mã mời" />
+                )}
+                <Button loading={busy === "signup"} onClick={() => saveFlags("signup", { signup }, "Đã lưu chế độ đăng ký.")}>Lưu</Button>
+                <small className="ui-muted">Đang áp dụng: <b>{{ open: "mở", code: `cần mã mời (${data.flags.signup.code})`, closed: "đóng" }[data.flags.signup.mode]}</b></small>
+              </div>
+            )}
+          </section>
+        )}
+
+        {strong && (
+          <section className="ui-card ctl-card">
+            <h3>📣 Thông báo đẩy cho cả lớp</h3>
+            <p className="ui-muted ctl-note">Hiện thẳng trên điện thoại / máy tính của những bạn đã bật thông báo, không đăng vào chat.</p>
+            <form onSubmit={sendPush} className="ctl-form">
+              <input className="ui-input" maxLength={80} value={pushMsg.title} onChange={(e) => setPushMsg({ ...pushMsg, title: e.target.value })} placeholder="Tiêu đề, VD: Mai nghỉ học!" aria-label="Tiêu đề" />
+              <input className="ui-input" maxLength={200} value={pushMsg.body} onChange={(e) => setPushMsg({ ...pushMsg, body: e.target.value })} placeholder="Nội dung (tùy chọn)" aria-label="Nội dung" />
+              <Button type="submit" loading={busy === "push"}>📣 Gửi</Button>
+            </form>
+          </section>
+        )}
+
+        <section className="ui-card ctl-card">
+          <h3>📤 Xuất lịch sử chat</h3>
+          <p className="ui-muted ctl-note">Tải tệp CSV (mở bằng Excel / Google Sheets) gồm thời gian, người gửi và nội dung.</p>
+          <div className="ctl-form is-row">
+            <select className="ui-input" value={exportCh} onChange={(e) => setExportCh(e.target.value)} aria-label="Kênh cần xuất">
+              {(data?.channels || [{ id: "sanh-chung", label: "#sảnh-chung" }]).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+            </select>
+            <Button variant="soft" loading={busy === "export"} onClick={exportCsv}>⬇ Tải CSV</Button>
+          </div>
+        </section>
+
+        <section className="ui-card ctl-card">
+          <h3>💻 Ứng dụng 6A7</h3>
+          {!data ? <Skeleton w="100%" h={60} r={12} /> : data.app?.ok ? (
+            <>
+              <p className="ctl-note">Phiên bản <b>{data.app.version}</b> · <b>{data.app.downloads}</b> lượt tải</p>
+              <ul className="ctl-top">
+                {["windows", "mac", "linux", "android"].map((os) => {
+                  const n = data.app.assets.filter((a) => a.os === os).reduce((t, a) => t + a.downloads, 0);
+                  return <li key={os}><span>{{ windows: "🪟 Windows", mac: "🍎 macOS", linux: "🐧 Linux", android: "🤖 Android" }[os]}</span><b>{n}</b></li>;
+                })}
+              </ul>
+            </>
+          ) : <p className="ui-muted ctl-note">Bản đầu tiên đang được build trên GitHub.</p>}
+          <Button variant="soft" href="/download">Mở trang tải ứng dụng</Button>
         </section>
 
         {strong && (

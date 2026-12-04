@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 
 export const SPA_SECTIONS = [
   "chat", "dashboard", "about", "members", "memories", "albums", "events",
-  "timeline", "guestbook", "games", "yearbook", "settings", "admin", "offline"
+  "timeline", "guestbook", "games", "yearbook", "settings", "admin", "offline", "download"
 ];
 
 export function isSpaPath(pathname) {

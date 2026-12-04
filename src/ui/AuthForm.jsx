@@ -92,6 +92,8 @@ export default function AuthForm({ mode, onSubmit, onDone, className = "" }) {
   const [displayName, setDisplayName] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [invite, setInvite] = useState("");
+  const [needCode, setNeedCode] = useState(false);
   const [state, setState] = useState("idle"); /* idle | busy | ok */
   const [errField, setErrField] = useState("");
   const [msg, setMsg] = useState("");
@@ -138,7 +140,7 @@ export default function AuthForm({ mode, onSubmit, onDone, className = "" }) {
     setState("busy");
     setLive("Đang kiểm tra");
     try {
-      const data = await onSubmit(register ? { username: u, password, displayName: displayName.trim() } : { username: u, password });
+      const data = await onSubmit(register ? { username: u, password, displayName: displayName.trim(), inviteCode: invite.trim() } : { username: u, password });
       setState("ok");
       setLive(register ? "Đã tạo tài khoản" : "Đã đăng nhập");
       setTimeout(() => {
@@ -148,6 +150,13 @@ export default function AuthForm({ mode, onSubmit, onDone, className = "" }) {
     } catch (err) {
       setState("idle");
       const text = String(err?.message || "Có lỗi, thử lại nhé.");
+      if (register && /mã mời/i.test(text)) {
+        setNeedCode(true);
+        setErrField("invite");
+        setMsg(text);
+        setShake((n) => n + 1);
+        return;
+      }
       fail(/username|tồn tại/i.test(text) && !/mật khẩu/i.test(text) ? "username" : "password", text);
     }
   };
@@ -184,6 +193,18 @@ export default function AuthForm({ mode, onSubmit, onDone, className = "" }) {
         inputRef={passRef}
       />
       {register && <PasswordMeter value={password} rulesId={rulesId} />}
+      {register && needCode && (
+        <FloatField
+          label="Mã mời (hỏi quản trị viên lớp)"
+          value={invite}
+          onChange={(v) => { setInvite(v); clearErr("invite"); }}
+          err={errField === "invite"}
+          shakeKey={errField === "invite" ? shake : 0}
+          maxLength={40}
+          autoCapitalize="none"
+          describedBy={errField === "invite" ? msgId : undefined}
+        />
+      )}
       <p id={msgId} className={`u403-msg${msg ? " is-on" : ""}`} aria-live="polite">{msg}</p>
       <button
         type="submit"

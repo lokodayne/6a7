@@ -13,7 +13,7 @@ const RESERVED_ROOT_CLIENT = new Set([
   "social", "chat", "dashboard", "games", "office", "projects",
   "education", "donate", "submissions", "login", "register",
   "logout", "auth", "profile", "admin", "settings", "call", "htmltest",
-  "members", "albums", "events", "timeline", "guestbook", "yearbook", "media", "ai", "robots-txt", "offline"
+  "members", "albums", "events", "timeline", "guestbook", "yearbook", "media", "ai", "robots-txt", "offline", "download"
 ]);
 
 export function getStoredToken() {

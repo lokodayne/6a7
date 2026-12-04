@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSCameraUsageDescription</key>
+  <string>6A7 dùng camera cho cuộc gọi video với cả lớp.</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>6A7 dùng micro cho cuộc gọi và tin nhắn thoại.</string>
+</dict>
+</plist>

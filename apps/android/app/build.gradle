@@ -1,0 +1,51 @@
+plugins {
+    id "com.android.application"
+}
+
+/* Version comes from the release tag (app-v1.2.3) in CI; local builds stay 1.0.0 */
+def appVersion = (System.getenv("APP_VERSION") ?: "1.0.0")
+def parts = appVersion.tokenize(".").collect { it.isInteger() ? it.toInteger() : 0 } + [0, 0, 0]
+def code = parts[0] * 10000 + parts[1] * 100 + parts[2]
+
+android {
+    namespace "space.tapthe6a7.app"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "space.tapthe6a7.app"
+        minSdk 24
+        targetSdk 35
+        versionCode Math.max(1, code)
+        versionName appVersion
+    }
+
+    signingConfigs {
+        release {
+            /* CI writes the keystore from the ANDROID_KEYSTORE_BASE64 secret */
+            def ks = System.getenv("ANDROID_KEYSTORE_FILE")
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("ANDROID_KEY_ALIAS") ?: "6a7"
+                keyPassword System.getenv("ANDROID_KEY_PASSWORD") ?: System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig System.getenv("ANDROID_KEYSTORE_FILE") ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation "androidx.appcompat:appcompat:1.7.0"
+    implementation "androidx.swiperefreshlayout:swiperefreshlayout:1.1.0"
+}

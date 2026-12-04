@@ -3,8 +3,19 @@ import React, { useEffect, useState } from "react";
 /* After signing in on a phone or tablet, 6A7 must be used from the installed app (PWA).
    Desktop browsers (Windows, macOS, Linux) are never blocked. */
 
+/* The Windows / macOS / Linux / Android apps open the site with ?app=<platform>; remember it */
+export function nativeApp() {
+  try {
+    const q = new URLSearchParams(window.location.search).get("app");
+    if (q && /^(windows|mac|linux|desktop|android)$/.test(q)) localStorage.setItem("6a7_native", q);
+    return localStorage.getItem("6a7_native") || (/6A7App/.test(navigator.userAgent) ? "android" : "");
+  } catch {
+    return "";
+  }
+}
+
 export function isStandalone() {
-  return window.matchMedia("(display-mode: standalone)").matches || window.matchMedia("(display-mode: fullscreen)").matches || Boolean(window.navigator.standalone);
+  return Boolean(nativeApp()) || window.matchMedia("(display-mode: standalone)").matches || window.matchMedia("(display-mode: fullscreen)").matches || Boolean(window.navigator.standalone);
 }
 
 export function mobilePlatform() {

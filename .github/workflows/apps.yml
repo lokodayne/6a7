@@ -1,0 +1,157 @@
+# Builds the 6A7 apps on GitHub's machines (no Mac or Android Studio needed) and publishes them
+# as a GitHub Release. The website's /download page reads the latest release.
+#
+# Start a build:  git tag app-v1.0.0 && git push origin app-v1.0.0
+#   or run "Build 6A7 apps" by hand from the Actions tab (enter a version).
+name: Build 6A7 apps
+
+on:
+  push:
+    tags: ["app-v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version (vd: 1.0.1)"
+        required: true
+        default: "1.0.0"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apps-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  APP_VERSION: ${{ github.event.inputs.version || '' }}
+
+jobs:
+  release:
+    name: Create release
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      tag: ${{ steps.v.outputs.tag }}
+    steps:
+      - id: v
+        shell: bash
+        run: |
+          if [ -n "$APP_VERSION" ]; then V="$APP_VERSION"; else V="${GITHUB_REF_NAME#app-v}"; fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "tag=app-v$V" >> "$GITHUB_OUTPUT"
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.v.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: "6A7 app ${{ steps.v.outputs.version }}"
+          body: |
+            Ứng dụng lớp 6A7 – THCS Vân Đồn. Tải tại https://tapthe6a7.space/download
+            - Windows: `.exe` (cài đặt) hoặc `.msi`
+            - macOS: `.dmg` (Intel + Apple Silicon)
+            - Linux: `.AppImage`, `.deb`, `.rpm`
+            - Android: `.apk`
+          draft: false
+          prerelease: false
+          make_latest: true
+
+  desktop:
+    name: Desktop (${{ matrix.name }})
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            args: ""
+          - name: macOS
+            os: macos-latest
+            args: "--target universal-apple-darwin"
+          - name: Linux
+            os: ubuntu-22.04
+            args: ""
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux build libraries
+        if: matrix.os == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri -> target
+
+      - name: Set version
+        shell: bash
+        working-directory: apps/desktop
+        run: |
+          node -e "const f='src-tauri/tauri.conf.json';const c=require('./'+f);c.version='${{ needs.release.outputs.version }}';require('fs').writeFileSync(f,JSON.stringify(c,null,2))"
+          npm install --no-audit --no-fund
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: apps/desktop
+          tagName: ${{ needs.release.outputs.tag }}
+          releaseName: "6A7 app ${{ needs.release.outputs.version }}"
+          releaseDraft: false
+          args: ${{ matrix.args }}
+
+  android:
+    name: Android APK
+    needs: release
+    runs-on: ubuntu-latest
+    env:
+      APP_VERSION: ${{ needs.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Signing key
+        shell: bash
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/6a7.keystore"
+            echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/6a7.keystore" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No ANDROID_KEYSTORE_BASE64 secret: the APK is signed with a temporary debug key (updates need a reinstall)."
+          fi
+
+      - name: Build APK
+        working-directory: apps/android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          gradle assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/6A7_${APP_VERSION}_android.apk"
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.release.outputs.tag }}
+          files: ${{ runner.temp }}/6A7_${{ needs.release.outputs.version }}_android.apk

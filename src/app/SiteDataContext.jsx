@@ -523,6 +523,7 @@ export function SiteDataProvider({ user, legacy, children }) {
       accounts: d.accounts || {},
       commentCounts: d.commentCounts || {},
       viewer: d.viewer || {},
+      flags: d.flags || {},
       aiEnabled: Boolean(d.ai && d.ai.enabled),
       members: legacy.members || [],
       projects: legacy.projects || [],

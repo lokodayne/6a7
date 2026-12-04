@@ -8,11 +8,11 @@
       "destination": "/api/hub?__path=:path*"
     },
     {
-      "source": "/:section(chat|dashboard|about|members|memories|albums|events|timeline|guestbook|games|yearbook|settings|admin|offline)",
+      "source": "/:section(chat|dashboard|about|members|memories|albums|events|timeline|guestbook|games|yearbook|settings|admin|offline|download)",
       "destination": "/index.html"
     },
     {
-      "source": "/:section(chat|dashboard|about|members|memories|albums|events|timeline|guestbook|games|yearbook|settings|admin|offline)/:path*",
+      "source": "/:section(chat|dashboard|about|members|memories|albums|events|timeline|guestbook|games|yearbook|settings|admin|offline|download)/:path*",
       "destination": "/index.html"
     },
     {
@@ -77,7 +77,7 @@
       ]
     },
     {
-      "source": "/:section(chat|dashboard|about|members|memories|albums|events|timeline|guestbook|games|yearbook|settings|admin|offline)",
+      "source": "/:section(chat|dashboard|about|members|memories|albums|events|timeline|guestbook|games|yearbook|settings|admin|offline|download)",
       "headers": [
         {
           "key": "Content-Security-Policy",
@@ -86,7 +86,7 @@
       ]
     },
     {
-      "source": "/:section(chat|dashboard|about|members|memories|albums|events|timeline|guestbook|games|yearbook|settings|admin|offline)/:path*",
+      "source": "/:section(chat|dashboard|about|members|memories|albums|events|timeline|guestbook|games|yearbook|settings|admin|offline|download)/:path*",
       "headers": [
         {
           "key": "Content-Security-Policy",

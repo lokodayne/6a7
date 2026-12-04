@@ -138,6 +138,50 @@ async function getAuthUser(req, repo, secret) {
   return (await repo.getUserById(payload.id)) || (await repo.ensureUserFromTokenPayload(payload));
 }
 
+/* Latest "app-v*" GitHub release → download links per platform (cached per instance) */
+const APP_REPO = process.env.APP_RELEASE_REPO || "lokodayne/6a7";
+let releaseCache = { at: 0, data: null };
+function platformOf(name) {
+  const n = name.toLowerCase();
+  if (n.endsWith(".apk")) return { os: "android", kind: "APK" };
+  if (n.endsWith(".dmg")) return { os: "mac", kind: "DMG" };
+  if (n.endsWith(".app.tar.gz")) return null;
+  if (n.endsWith("-setup.exe") || n.endsWith(".exe")) return { os: "windows", kind: "EXE" };
+  if (n.endsWith(".msi")) return { os: "windows", kind: "MSI" };
+  if (n.endsWith(".appimage")) return { os: "linux", kind: "AppImage" };
+  if (n.endsWith(".deb")) return { os: "linux", kind: "DEB" };
+  if (n.endsWith(".rpm")) return { os: "linux", kind: "RPM" };
+  return null;
+}
+async function latestAppRelease() {
+  if (releaseCache.data && Date.now() - releaseCache.at < 300000) return releaseCache.data;
+  let data = { ok: false, version: "", assets: [], downloads: 0 };
+  try {
+    const r = await fetch(`https://api.github.com/repos/${APP_REPO}/releases?per_page=10`, {
+      headers: { accept: "application/vnd.github+json", "user-agent": "6a7-site" }
+    });
+    if (r.ok) {
+      const list = await r.json();
+      const rel = (Array.isArray(list) ? list : []).find((x) => !x.draft && /^app-v/.test(x.tag_name || "") && (x.assets || []).length);
+      if (rel) {
+        const assets = rel.assets
+          .map((a) => ({ name: a.name, url: a.browser_download_url, size: a.size, downloads: a.download_count || 0, ...platformOf(a.name) }))
+          .filter((a) => a.os);
+        data = {
+          ok: true,
+          version: String(rel.tag_name).replace(/^app-v/, ""),
+          publishedAt: rel.published_at,
+          page: rel.html_url,
+          assets,
+          downloads: assets.reduce((n, a) => n + a.downloads, 0)
+        };
+      }
+    }
+  } catch {}
+  if (data.ok || !releaseCache.data) releaseCache = { at: Date.now(), data };
+  return releaseCache.data;
+}
+
 async function handler(req, res) {
   try {
     const parsedUrl = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
@@ -165,6 +209,11 @@ async function handler(req, res) {
     if (currentUser && currentUser.role !== "teacher") {
       const xr = await adminx.extraRoleOf(repo, currentUser.id);
       if (xr) currentUser = { ...currentUser, real_role: currentUser.role, role: "teacher", extra_role: xr };
+    }
+
+    /* ---------- App downloads: latest GitHub release, cached 5 min ---------- */
+    if (pathname === "/api/app/releases" && method === "GET") {
+      return sendJson(res, 200, await latestAppRelease());
     }
 
     /* ---------- Real online status (heartbeat) ---------- */
@@ -195,7 +244,7 @@ async function handler(req, res) {
       const handled = await adminx.handleAdminX({
         req, res, pathname, method, repo, currentUser, readJsonBody, sendJson,
         ADMIN_USERNAME: dbLib.ADMIN_USERNAME, formatUserRow: dbLib.formatUserRow, hashPassword: dbLib.hashPassword,
-        parsedUrl, push, background
+        parsedUrl, push, background, appRelease: latestAppRelease
       });
       if (handled) return;
       return sendJson(res, 404, { error: "Không tìm thấy." });
@@ -237,6 +286,8 @@ async function handler(req, res) {
       if ((await repo.getUserByUsername(rawUser))) {
         return sendJson(res, 409, { error: "Username này đã tồn tại. Hãy chọn tên khác hoặc đăng nhập." });
       }
+      const blocked = await adminx.signupBlock(repo, body.inviteCode, false);
+      if (blocked) return sendJson(res, 403, { error: blocked, needCode: /mã mời/.test(blocked) });
 
       const { salt, hash } = dbLib.hashPassword(password);
       const id = String(Math.floor(100000000000 + Math.random() * 899999999999));

@@ -1,5 +1,5 @@
 /* 6A7 service worker — offline shell + cache-first static assets + cached media */
-const CACHE_NAME = "6a7-v16";
+const CACHE_NAME = "6a7-v17";
 const MEDIA_CACHE = "6a7-media-v1";
 const STATIC_ASSETS = [
   "/",
@@ -13,7 +13,7 @@ const STATIC_ASSETS = [
 ];
 const SPA_SECTIONS = [
   "chat", "dashboard", "about", "members", "memories", "albums", "events",
-  "timeline", "guestbook", "games", "yearbook", "settings", "admin", "offline"
+  "timeline", "guestbook", "games", "yearbook", "settings", "admin", "offline", "download"
 ];
 
 self.addEventListener("install", (event) => {

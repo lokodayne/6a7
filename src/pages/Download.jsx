@@ -70,7 +70,7 @@ export default function Download() {
             <Button size="lg" href={primary.url} icon="download" data-native="">
               {L(`Tải cho ${OS[mine].name}`, `Download for ${OS[mine].name}`)}
             </Button>
-            <small>{primary.kind} · {mb(primary.size)} · {L("phiên bản", "version")} {rel.version}</small>
+            <small>{primary.kind} · {mb(primary.size)} · {L("phiên bản", "version")} {primary.version || rel.version}</small>
           </div>
         ) : (
           <p className="dl-ios-note">⏳ {L("Bản đầu tiên đang được chuẩn bị. Quay lại sau ít phút nhé!", "The first build is being prepared. Check back in a few minutes!")}</p>

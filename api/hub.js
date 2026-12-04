@@ -162,18 +162,30 @@ async function latestAppRelease() {
     });
     if (r.ok) {
       const list = await r.json();
-      const rel = (Array.isArray(list) ? list : []).find((x) => !x.draft && /^app-v/.test(x.tag_name || "") && (x.assets || []).length);
-      if (rel) {
-        const assets = rel.assets
-          .map((a) => ({ name: a.name, url: a.browser_download_url, size: a.size, downloads: a.download_count || 0, ...platformOf(a.name) }))
+      /* newest files for each OS: a release still building keeps showing the previous files for the other OSes */
+      const rels = (Array.isArray(list) ? list : []).filter((x) => !x.draft && /^app-v/.test(x.tag_name || ""));
+      const assets = [];
+      const have = new Set();
+      let total = 0;
+      let newest = null;
+      for (const rel of rels) {
+        const mine = (rel.assets || [])
+          .map((a) => ({ name: a.name, url: a.browser_download_url, size: a.size, downloads: a.download_count || 0, version: String(rel.tag_name).replace(/^app-v/, ""), ...platformOf(a.name) }))
           .filter((a) => a.os);
+        total += mine.reduce((n, a) => n + a.downloads, 0);
+        const fresh = mine.filter((a) => !have.has(a.os));
+        if (fresh.length && !newest) newest = rel;
+        assets.push(...fresh);
+        for (const a of fresh) have.add(a.os);
+      }
+      if (newest) {
         data = {
           ok: true,
-          version: String(rel.tag_name).replace(/^app-v/, ""),
-          publishedAt: rel.published_at,
-          page: rel.html_url,
+          version: String(newest.tag_name).replace(/^app-v/, ""),
+          publishedAt: newest.published_at,
+          page: newest.html_url,
           assets,
-          downloads: assets.reduce((n, a) => n + a.downloads, 0)
+          downloads: total
         };
       }
     }

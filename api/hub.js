@@ -205,7 +205,7 @@ async function handler(req, res) {
         else return sendJson(res, 403, { error: adminx.banMessage(ban), banned: true });
       }
     }
-    /* Dev / Staff accounts get teacher-level access for this request (the stored role is untouched) */
+    /* Admin / Dev / Staff accounts get teacher-level access for this request (the stored role is untouched) */
     if (currentUser && currentUser.role !== "teacher") {
       const xr = await adminx.extraRoleOf(repo, currentUser.id);
       if (xr) currentUser = { ...currentUser, real_role: currentUser.role, role: "teacher", extra_role: xr };
@@ -861,7 +861,7 @@ async function handler(req, res) {
       const id = String(parsedUrl.searchParams.get("id") || "").trim();
       const proj = (await repo.getProjectById(id));
       if (!proj) return sendJson(res, 404, { error: "Không tìm thấy dự án." });
-      const isAdmin = String(currentUser.username || "").toLowerCase() === dbLib.ADMIN_USERNAME;
+      const isAdmin = String(currentUser.username || "").toLowerCase() === dbLib.ADMIN_USERNAME || currentUser.extra_role === "admin";
       if (proj.authorId !== currentUser.id && !isAdmin) return sendJson(res, 403, { error: "Bạn không có quyền xóa dự án này." });
       (await repo.deleteProject(id));
       return sendJson(res, 200, { ok: true, deletedId: id });
@@ -918,7 +918,7 @@ async function handler(req, res) {
       const id = String(parsedUrl.searchParams.get("id") || "").trim();
       const item = (await repo.getClassroomItemById(id));
       if (!item) return sendJson(res, 404, { error: "Không tìm thấy mục." });
-      const isAdmin = String(currentUser.username || "").toLowerCase() === dbLib.ADMIN_USERNAME;
+      const isAdmin = String(currentUser.username || "").toLowerCase() === dbLib.ADMIN_USERNAME || currentUser.extra_role === "admin";
       if (item.authorId !== currentUser.id && !isAdmin && currentUser.role !== "teacher") {
         return sendJson(res, 403, { error: "Không có quyền xóa mục này." });
       }

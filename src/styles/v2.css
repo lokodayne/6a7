@@ -761,3 +761,9 @@ body.is-pwa-gated .notify-prompt { display: none; }
 .pwa-gate-chips button.is-on { background: var(--accent, #2f9bf0); border-color: transparent; color: #fff; }
 .pwa-gate-hint { margin: -4px 0 12px; font-size: 12px; color: var(--ink-3, #6a7c95); text-align: left; }
 .pwa-gate-note { margin: 4px 0 12px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, #f59e0b 12%, transparent); color: var(--ink-2, #3a4e6b); font-size: 13px; text-align: left; line-height: 1.45; }
+
+/* header: get-the-app pill */
+.sh-dl-btn { display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 14px 0 11px; border-radius: var(--r-pill); background: linear-gradient(135deg, #2f9bf0, #5b6cf5); color: #fff; font: 650 0.86rem var(--font-ui); text-decoration: none; box-shadow: 0 6px 16px rgba(47, 155, 240, .28); transition: transform 200ms var(--spring, ease), box-shadow 200ms; white-space: nowrap; }
+.sh-dl-btn:hover { transform: translateY(-1px); box-shadow: 0 10px 22px rgba(47, 155, 240, .36); color: #fff; }
+.sh-dl-btn.is-active { box-shadow: 0 0 0 3px rgba(47, 155, 240, .3); }
+@media (max-width: 1240px) { .sh-dl-label { display: none; } .sh-dl-btn { width: 40px; padding: 0; justify-content: center; } }

@@ -125,7 +125,7 @@ export default function MemberDashboard({
             </span>
             <div className="dash-brand-text">
               <strong>6A7 Portal</strong>
-              <small>{user.extraRole === "dev" ? "Dev" : user.extraRole === "staff" ? "Staff" : user.role === "teacher" ? "Giáo viên" : "Học sinh"} • {user.stars || 0} sao</small>
+              <small>{user.extraRole === "admin" ? "Admin" : user.extraRole === "dev" ? "Dev" : user.extraRole === "staff" ? "Staff" : user.role === "teacher" ? "Giáo viên" : "Học sinh"} • {user.stars || 0} sao</small>
             </div>
             <button
               type="button"
@@ -214,7 +214,7 @@ export default function MemberDashboard({
               <div className="dash-pane" data-dash-pane="overview">
                 <div className="glass-card dash-welcome-card">
                   <div className="dash-welcome-copy">
-                    <p className="dash-welcome-kicker">6A7 • THCS VÂN ĐỒN • {user.extraRole === "dev" ? "DEV" : user.extraRole === "staff" ? "STAFF" : user.role === "teacher" ? "GIÁO VIÊN" : "HỌC SINH"}</p>
+                    <p className="dash-welcome-kicker">6A7 • THCS VÂN ĐỒN • {user.extraRole === "admin" ? "ADMIN" : user.extraRole === "dev" ? "DEV" : user.extraRole === "staff" ? "STAFF" : user.role === "teacher" ? "GIÁO VIÊN" : "HỌC SINH"}</p>
                     <h3>
                       <span>{t("dash_welcome_prefix")}</span>{" "}
                       <LookName uid={user.id} className="dash-welcome-name">{user.displayName || user.username}</LookName>
@@ -334,7 +334,7 @@ export default function MemberDashboard({
                     </label>
                     <div className="field-group">
                       <span className="field-label">Vai trò trong lớp</span>
-                      <p className="dash-role-readonly">{user.extraRole === "dev" ? "💻 Dev" : user.extraRole === "staff" ? "🧑‍💼 Staff" : user.role === "teacher" ? "👩‍🏫 Giáo viên" : "🎒 Học sinh"} <small>(chỉ quản trị viên thay đổi được)</small></p>
+                      <p className="dash-role-readonly">{user.extraRole === "admin" ? "⭐ Admin" : user.extraRole === "dev" ? "💻 Dev" : user.extraRole === "staff" ? "🧑‍💼 Staff" : user.role === "teacher" ? "👩‍🏫 Giáo viên" : "🎒 Học sinh"} <small>(chỉ quản trị viên thay đổi được)</small></p>
                     </div>
                     <label className="field-group">
                       <span className="field-label">{t("prof_ph_pronouns")}</span>

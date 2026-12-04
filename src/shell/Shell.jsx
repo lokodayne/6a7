@@ -10,6 +10,7 @@ import { useMagnetic } from "../ui/motion";
 import { sfx } from "./audio";
 import { useLook } from "../app/looks";
 import { LookAvatar, LookName } from "../ui/cosmetics";
+import { nativeApp } from "../components/PwaGate";
 
 /* Uses the member's own photo + decoration when they set one in the dashboard */
 function UserAvatar({ user, mediaId, size, ring }) {
@@ -176,6 +177,7 @@ export function Header({ user, onOpenAuth, onOpenProfile, onLogout, onOpenSearch
   const { L } = useI18n();
   const { isDark, setPref } = usePrefs();
   const route = useRoute();
+  const inApp = Boolean(nativeApp());
   const [mobileOpen, setMobileOpen] = useState(false);
   const brandRef = useMagnetic(0.18);
   useEffect(() => setMobileOpen(false), [route.key]);
@@ -205,6 +207,12 @@ export function Header({ user, onOpenAuth, onOpenProfile, onLogout, onOpenSearch
             <MoreMenu section={route.section} L={L} />
           </nav>
           <div className="sh-actions">
+            {!inApp && (
+              <a href="/download" className={`sh-dl-btn${route.section === "download" ? " is-active" : ""}`} aria-label={L("Tải ứng dụng", "Get the app")} title={L("Tải ứng dụng 6A7", "Get the 6A7 app")}>
+                <Icon name="download" size={16} />
+                <span className="sh-dl-label">{L("Tải app", "Get app")}</span>
+              </a>
+            )}
             <button type="button" className="sh-search-btn" onClick={onOpenSearch} aria-label={L("Tìm kiếm (Ctrl K)", "Search (Ctrl K)")}>
               <Icon name="search" size={16} />
               <span className="sh-search-label">{L("Tìm kiếm", "Search")}</span>

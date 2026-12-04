@@ -103,11 +103,15 @@ export function OAuthButton({ provider, mode = "login", label, onError, compact 
   );
 }
 
+/* Zalo sign-in is hidden: Zalo only gives account info to servers inside Vietnam and the
+   web runs in Singapore. Turn back on (here + ZALO_ENABLED=1 on the server) once a Vietnam relay exists. */
+export const ZALO_ON = false;
+
 export function OAuthRow({ onError, mode = "login" }) {
   return (
     <div className="oa-row">
       <OAuthButton provider="google" mode={mode} onError={onError} />
-      <OAuthButton provider="zalo" mode={mode} onError={onError} />
+      {ZALO_ON && <OAuthButton provider="zalo" mode={mode} onError={onError} />}
     </div>
   );
 }

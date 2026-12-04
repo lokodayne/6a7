@@ -6,7 +6,7 @@ import {
   LookAvatar, LookBanner, LookName, cardStyle, frameClass, frameStyle, nameClass, nameStyle
 } from "../ui/cosmetics";
 import { SCENES, THEME_MOODS, ThemeCanvas, parseTheme } from "./DashTheme";
-import { OAuthButton } from "./OAuthButtons";
+import { OAuthButton, ZALO_ON } from "./OAuthButtons";
 
 /* ---------- image helpers ---------- */
 function readFile(file) {
@@ -412,7 +412,7 @@ export default function Customize({ user, onToast, onPreviewTheme }) {
             <div className="cz-sec">
               <h4>Tài khoản liên kết</h4>
               <p className="cz-hint">Liên kết để lần sau đăng nhập 6A7 chỉ bằng một chạm.</p>
-              {["google", "zalo"].map((p) => (
+              {["google", "zalo"].filter((p) => p !== "zalo" || ZALO_ON || meta.links.zalo).map((p) => (
                 <div key={p} className="cz-link-row">
                   {meta.links[p] ? (
                     <>

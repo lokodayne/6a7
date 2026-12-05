@@ -20,6 +20,14 @@ const PURGE = [
   [360, "6 giờ qua"],
   [1440, "24 giờ qua"]
 ];
+const SEC_LABEL = {
+  login: "đăng nhập", register: "tạo tài khoản", "login-failed": "nhập sai mật khẩu", locked: "bị khóa đăng nhập 15 phút",
+  "2fa-failed": "sai mã 2 bước", "backup-code-used": "dùng mã dự phòng", "email-verified": "xác minh email",
+  "email-verified-by-admin": "QTV xác minh email", "password-reset": "đặt lại mật khẩu", "password-reset-by-admin": "QTV đặt lại mật khẩu",
+  "reset-requested": "yêu cầu đặt lại mật khẩu", "security-change": "đổi bảo mật", "session-revoked": "đăng xuất 1 thiết bị",
+  "2fa-reset-by-admin": "QTV tắt 2 bước", "logout-all-by-admin": "QTV đăng xuất mọi thiết bị", "account-deleted": "xóa tài khoản",
+  "data-export": "tải dữ liệu", "email-change-requested": "yêu cầu đổi email"
+};
 const since = (ms) => {
   if (!ms) return "";
   const m = Math.max(0, Math.round((Date.now() - ms) / 60000));
@@ -38,6 +46,8 @@ export default function AdminControl() {
   const [signup, setSignup] = useState(null);
   const [pushMsg, setPushMsg] = useState({ title: "", body: "" });
   const [exportCh, setExportCh] = useState("sanh-chung");
+  const [sec, setSec] = useState(null);
+  const loadSec = useCallback(() => apiRequest("/api/adminx/security").then((r) => setSec(r.events)).catch(() => setSec([])), []);
 
   const load = useCallback(async () => {
     try {
@@ -125,6 +135,10 @@ export default function AdminControl() {
       setBusy("");
     }
   };
+
+  useEffect(() => {
+    if (data && (data.me.isRoot || data.me.level >= 3) && sec === null) loadSec();
+  }, [data, sec, loadSec]);
 
   if (err && !data) return <EmptyState icon="⚠️" title="Không mở được trung tâm điều hành" text={err} action={<Button onClick={load}>Thử lại</Button>} />;
   const st = data?.stats;
@@ -304,6 +318,23 @@ export default function AdminControl() {
           ) : <p className="ui-muted ctl-note">Bản đầu tiên đang được build trên GitHub.</p>}
           <Button variant="soft" href="/download">Mở trang tải ứng dụng</Button>
         </section>
+
+        {strong && (
+          <section className="ui-card ctl-card ctl-wide">
+            <h3>🛡️ Nhật ký bảo mật <button type="button" className="tf-link" onClick={loadSec}>Làm mới</button></h3>
+            <p className="ui-muted ctl-note">Đăng nhập, nhập sai mật khẩu, khóa tạm, đổi mật khẩu, bật/tắt 2 bước… của mọi tài khoản (300 sự kiện gần nhất).</p>
+            {sec === null ? <Skeleton w="100%" h={80} r={12} /> : sec.length ? (
+              <ul className="sec-log ctl-sec">
+                {sec.slice(0, 120).map((e, i) => (
+                  <li key={i} className={/fail|locked|deleted/.test(e.type) ? "is-bad" : ""}>
+                    <b>{e.username ? `@${e.username}` : "—"} · {SEC_LABEL[e.type] || e.type}</b>
+                    <small>{new Date(e.at).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })} · {e.device}{e.ip ? ` · IP ${e.ip}` : ""}{e.detail ? ` · ${e.detail}` : ""}</small>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="ui-muted">Chưa có sự kiện.</p>}
+          </section>
+        )}
 
         {strong && (
           <section className="ui-card ctl-card is-danger">

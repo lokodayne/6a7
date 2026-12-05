@@ -10,6 +10,7 @@ import { usePageMeta } from "../app/meta";
 import { apiRequest } from "../lib/api";
 import { prepareImage, uploadDataUrl } from "../lib/media";
 import { Avatar, Breadcrumbs, Button, PageHero, Segmented, useConfirm } from "../ui/primitives";
+import AccountSecurity from "../components/AccountSecurity";
 
 function Row({ title, desc, children }) {
   return (
@@ -163,6 +164,8 @@ export default function Settings({ user, onOpenAuth, onOpenProfile }) {
             </ul>
           </Row>
         </section>
+
+        <AccountSecurity user={user} onSignedOut={() => window.location.assign("/")} />
 
         <section className="ui-card set-card" data-reveal="up">
           <h2 className="ui-h3">📦 {L("Ứng dụng & dữ liệu", "App & data")}</h2>

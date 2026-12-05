@@ -4,3 +4,6 @@ node_modules/
 .env.*
 !.env.example
 *.env
+
+# database backups contain password hashes and private messages
+data/backups/

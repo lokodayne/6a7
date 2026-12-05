@@ -276,6 +276,14 @@ export default function AdminAccounts({ onOpenLegacyAdmin }) {
     if (!(await confirm({ title: `Đăng xuất @${u.username} khỏi mọi thiết bị?`, text: "Người này sẽ phải đăng nhập lại (có hiệu lực trong vòng ~20 giây).", confirmLabel: "Đăng xuất" }))) return;
     run(u.id, () => apiRequest("/api/adminx/logout", { method: "POST", body: { userId: u.id } }), `Đã đăng xuất @${u.username} khỏi mọi thiết bị.`);
   };
+  const verifyEmail = async (u) => {
+    if (!(await confirm({ title: `Xác minh email của @${u.username}?`, text: `Chỉ làm khi bạn chắc ${u.security.pendingEmail || u.security.email} là email thật của bạn ấy (ví dụ đã hỏi trực tiếp).`, confirmLabel: "Xác minh" }))) return;
+    run(u.id, () => apiRequest("/api/adminx/verify-email", { method: "POST", body: { userId: u.id } }), `Đã xác minh email của @${u.username}.`);
+  };
+  const reset2fa = async (u) => {
+    if (!(await confirm({ title: `Tắt xác minh 2 bước của @${u.username}?`, text: "Dùng khi bạn ấy mất điện thoại và mã dự phòng. Mọi thiết bị của bạn ấy sẽ bị đăng xuất. Hãy chắc chắn đúng là chủ tài khoản yêu cầu.", danger: true, confirmLabel: "Tắt 2 bước" }))) return;
+    run(u.id, () => apiRequest("/api/adminx/reset-2fa", { method: "POST", body: { userId: u.id } }), `Đã tắt xác minh 2 bước của @${u.username}.`);
+  };
   /* bulk: run one action per selected account, report how many worked */
   const bulk = async (label, fn) => {
     const ids = [...sel];
@@ -417,6 +425,15 @@ export default function AdminAccounts({ onOpenLegacyAdmin }) {
                     <div className="acx-flags">
                       {muted && <span className="acx-flag is-warn">🔇 cấm chat đến {fmtUntil(u.mutedUntil)}</span>}
                       {u.ban && <span className="acx-flag is-danger">🔒 khóa {u.ban.until ? `đến ${fmtUntil(u.ban.until)}` : "vĩnh viễn"}{u.ban.reason ? ` · ${u.ban.reason}` : ""}</span>}
+                      {u.security?.emailVerified ? (
+                        <span className="acx-flag is-ok" title={u.security.email}>✅ email</span>
+                      ) : u.security?.pendingEmail || u.security?.email ? (
+                        <span className={`acx-flag${u.security.requireVerify ? " is-warn" : ""}`} title={u.security.pendingEmail || u.security.email}>✉️ chưa xác minh{u.security.requireVerify ? " · chỉ đọc" : ""}</span>
+                      ) : (
+                        <span className="acx-flag">không email</span>
+                      )}
+                      {(u.security?.twofa?.totp || u.security?.twofa?.email) && <span className="acx-flag is-ok">🛡️ 2 bước{u.security.twofa.totp ? " · app" : ""}{u.security.twofa.email ? " · email" : ""}</span>}
+                      {u.security?.lastLogin ? <span className="acx-flag">🔑 {timeAgo(new Date(u.security.lastLogin).toISOString(), lang)}</span> : null}
                       {(u.badges || []).filter((b) => b !== "6A7").slice(0, 3).map((b) => <span key={b} className="acx-flag">{b}</span>)}
                     </div>
                   </div>
@@ -470,6 +487,12 @@ export default function AdminAccounts({ onOpenLegacyAdmin }) {
                             <button type="button" role="menuitem" onClick={() => { setMenu(""); setEditing(u); }}>✏️ Sửa tên & huy hiệu</button>
                             <button type="button" role="menuitem" onClick={() => resetPw(u)}>🔑 Đặt lại mật khẩu</button>
                             <button type="button" role="menuitem" onClick={() => logoutAll(u)}>🚪 Đăng xuất mọi thiết bị</button>
+                            {!u.security?.emailVerified && (u.security?.pendingEmail || u.security?.email) && (
+                              <button type="button" role="menuitem" onClick={() => verifyEmail(u)}>✅ Xác minh email thủ công</button>
+                            )}
+                            {(u.security?.twofa?.totp || u.security?.twofa?.email) && (
+                              <button type="button" role="menuitem" className="is-warn" onClick={() => reset2fa(u)}>🛡️ Tắt xác minh 2 bước (mất điện thoại)</button>
+                            )}
                             {u.ban ? (
                               <button type="button" role="menuitem" onClick={() => unlock(u)}>🔓 Mở khóa tài khoản</button>
                             ) : (

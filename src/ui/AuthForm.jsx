@@ -1,5 +1,6 @@
 // Lucian UX/UI Prompt #403 + #404 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#403
 import React, { useEffect, useId, useRef, useState } from "react";
+import { ForgotPassword, TwoFactorStep } from "./AccountAuth";
 
 /* Sign-in / sign-up form shared by the auth modal and the installed-app login screen.
    #403: floating labels, blinking-eye password toggle, shake + red sweep on a wrong password,
@@ -12,7 +13,7 @@ const LV = ["", "Yếu", "Tạm được", "Mạnh", "Rất mạnh"];
 const RULES = [
   ["Ít nhất 8 ký tự", (v) => v.length >= 8],
   ["Có chữ số", (v) => /\d/.test(v)],
-  ["Có ký hiệu (!@#…)", (v) => /[^A-Za-z0-9\s]/.test(v)]
+  ["Có chữ cái", (v) => /[a-zA-Z]/.test(v)]
 ];
 const score = (v) => (v ? Math.max(1, (v.length >= 8) + /\d/.test(v) + /[^A-Za-z0-9\s]/.test(v) + (v.length >= 12 || (/[a-z]/.test(v) && /[A-Z]/.test(v)))) : 0);
 export const passwordReady = (v) => RULES.every(([, fn]) => fn(v));
@@ -91,7 +92,11 @@ export function PasswordMeter({ value, rulesId }) {
 export default function AuthForm({ mode, onSubmit, onDone, className = "" }) {
   const [displayName, setDisplayName] = useState("");
   const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [view, setView] = useState("form"); /* form | forgot | 2fa */
+  const [challenge, setChallenge] = useState(null);
   const [invite, setInvite] = useState("");
   const [needCode, setNeedCode] = useState(false);
   const [state, setState] = useState("idle"); /* idle | busy | ok */
@@ -127,20 +132,32 @@ export default function AuthForm({ mode, onSubmit, onDone, className = "" }) {
     setErrField(field);
     setMsg(text);
     setShake((n) => n + 1);
-    (field === "password" ? passRef : userRef).current?.focus({ preventScroll: true });
+    if (field === "password") passRef.current?.focus({ preventScroll: true });
+    else if (field === "username") userRef.current?.focus({ preventScroll: true });
   };
 
   const submit = async (e) => {
     e.preventDefault();
     if (state !== "idle") return;
     const u = username.trim();
-    if (!/^[a-zA-Z0-9_.-]{3,24}$/.test(u)) return fail("username", "Username dài 3–24 ký tự, chỉ gồm chữ không dấu, số, _ . -");
+    if (register && !/^[a-zA-Z0-9_.-]{3,24}$/.test(u)) return fail("username", "Username dài 3–24 ký tự, chỉ gồm chữ không dấu, số, _ . -");
+    if (!register && u.length < 3) return fail("username", "Nhập username hoặc email.");
+    if (register && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) return fail("email", "Nhập email thật để nhận thư xác minh tài khoản.");
     if (register && !ready) return fail("password", "Mật khẩu chưa đủ 3 điều kiện bên dưới.");
     if (!password) return fail("password", "Nhập mật khẩu nhé.");
+    if (register && confirm !== password) return fail("confirm", "Hai mật khẩu chưa khớp.");
     setState("busy");
     setLive("Đang kiểm tra");
     try {
-      const data = await onSubmit(register ? { username: u, password, displayName: displayName.trim(), inviteCode: invite.trim() } : { username: u, password });
+      const data = await onSubmit(register
+        ? { username: u, email: email.trim(), password, confirmPassword: confirm, displayName: displayName.trim(), inviteCode: invite.trim() }
+        : { username: u, password });
+      if (data && data.need2fa) {
+        setState("idle");
+        setChallenge(data);
+        setView("2fa");
+        return;
+      }
       setState("ok");
       setLive(register ? "Đã tạo tài khoản" : "Đã đăng nhập");
       setTimeout(() => {
@@ -157,28 +174,48 @@ export default function AuthForm({ mode, onSubmit, onDone, className = "" }) {
         setShake((n) => n + 1);
         return;
       }
-      fail(/username|tồn tại/i.test(text) && !/mật khẩu/i.test(text) ? "username" : "password", text);
+      const field = err?.data?.field || (/email/i.test(text) ? "email" : /username|tồn tại/i.test(text) && !/mật khẩu/i.test(text) ? "username" : "password");
+      fail(field, text);
     }
   };
 
   const Btn = register ? "u404-go" : "u403-go";
+  if (view === "2fa" && challenge) {
+    return <TwoFactorStep challenge={challenge} onDone={(data) => onDone?.(data)} onCancel={() => { setView("form"); setChallenge(null); setPassword(""); }} />;
+  }
+  if (view === "forgot") return <ForgotPassword onBack={() => setView("form")} />;
   return (
     <form className={`ux u403 u404 ${className}`} data-lv={register ? score(password) : undefined} onSubmit={submit} noValidate autoComplete="on">
       {register && (
         <FloatField label="Tên hiển thị (tùy chọn)" value={displayName} onChange={setDisplayName} maxLength={32} autoComplete="nickname" />
       )}
       <FloatField
-        label="Username"
+        label={register ? "Username" : "Username hoặc email"}
         value={username}
         onChange={(v) => { setUsername(v); clearErr("username"); }}
         err={errField === "username"}
         shakeKey={errField === "username" ? shake : 0}
         autoComplete="username"
         autoCapitalize="none"
-        maxLength={24}
+        maxLength={register ? 24 : 120}
         describedBy={errField === "username" ? msgId : undefined}
         inputRef={userRef}
       />
+      {register && (
+        <FloatField
+          label="Email (để xác minh & lấy lại mật khẩu)"
+          type="email"
+          value={email}
+          onChange={(v) => { setEmail(v); clearErr("email"); }}
+          err={errField === "email"}
+          shakeKey={errField === "email" ? shake : 0}
+          autoComplete="email"
+          autoCapitalize="none"
+          inputMode="email"
+          maxLength={120}
+          describedBy={errField === "email" ? msgId : undefined}
+        />
+      )}
       <FloatField
         label="Mật khẩu"
         value={password}
@@ -193,6 +230,19 @@ export default function AuthForm({ mode, onSubmit, onDone, className = "" }) {
         inputRef={passRef}
       />
       {register && <PasswordMeter value={password} rulesId={rulesId} />}
+      {register && (
+        <FloatField
+          label="Nhập lại mật khẩu"
+          value={confirm}
+          onChange={(v) => { setConfirm(v); clearErr("confirm"); }}
+          password
+          err={errField === "confirm" || (Boolean(confirm) && confirm !== password && confirm.length >= password.length)}
+          shakeKey={errField === "confirm" ? shake : 0}
+          autoComplete="new-password"
+          maxLength={128}
+          describedBy={errField === "confirm" ? msgId : undefined}
+        />
+      )}
       {register && needCode && (
         <FloatField
           label="Mã mời (hỏi quản trị viên lớp)"
@@ -216,6 +266,9 @@ export default function AuthForm({ mode, onSubmit, onDone, className = "" }) {
         <i aria-hidden="true" />
         <svg viewBox="0 0 22 22" aria-hidden="true"><path d="M5.5 11.5l4 4L17 7.5" /></svg>
       </button>
+      {!register && (
+        <button type="button" className="tf-link tf-forgot" onClick={() => setView("forgot")}>Quên mật khẩu?</button>
+      )}
       <p className="ux-live" role="status">{live}</p>
     </form>
   );

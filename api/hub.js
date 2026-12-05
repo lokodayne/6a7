@@ -7,6 +7,7 @@ const push = require("../lib/push");
 const extras = require("../lib/extras");
 const chatx = require("../lib/chatx");
 const adminx = require("../lib/adminx");
+const authx = require("../lib/authx");
 
 /* Keep work alive after the response on Vercel (waitUntil); plain promise locally. */
 let vercelWaitUntil = null;
@@ -113,7 +114,7 @@ function lightMessages(list, secret) {
   });
 }
 
-function issueUserToken(userRow, secret) {
+function issueUserToken(userRow, secret, sid) {
   const formatted = dbLib.formatUserRow(userRow);
   return dbLib.signToken(
     {
@@ -123,6 +124,7 @@ function issueUserToken(userRow, secret) {
       avatarColor: formatted.avatarColor,
       badges: formatted.badges,
       role: formatted.role,
+      ...(sid ? { sid } : {}),
       exp: Date.now() + 30 * 86400000
     },
     secret
@@ -133,9 +135,14 @@ async function getAuthUser(req, repo, secret) {
   const auth = req.headers.authorization || "";
   if (!auth.startsWith("Bearer ")) return null;
   const payload = dbLib.verifyToken(auth.slice(7).trim(), secret);
-  if (!payload || !payload.id) return null;
+  /* scoped tokens (admin console, 2FA tickets) are never account sessions */
+  if (!payload || !payload.id || payload.scope) return null;
   if (await adminx.tokenRevoked(repo, payload.id, payload)) return null; /* "đăng xuất mọi thiết bị" */
-  return (await repo.getUserById(payload.id)) || (await repo.ensureUserFromTokenPayload(payload));
+  if (!(await authx.sessionValid(repo, payload))) return null; /* session revoked or signed out */
+  req.__tokenPayload = payload;
+  const row = await repo.getUserById(payload.id);
+  if (row) authx.touchSession(repo, payload, req).catch(() => {});
+  return row || (await repo.ensureUserFromTokenPayload(payload));
 }
 
 /* Latest "app-v*" GitHub release → download links per platform (cached per instance) */
@@ -223,6 +230,22 @@ async function handler(req, res) {
       if (xr) currentUser = { ...currentUser, real_role: currentUser.role, role: "teacher", extra_role: xr };
     }
 
+    /* ---------- New accounts must verify their email before posting anything ---------- */
+    if (currentUser && method !== "GET" && !/^\/api\/(auth|account|presence|push|chat\/(typing|sync)|bootstrap|app)(\/|$)/.test(pathname)) {
+      if (await authx.needsVerification(repo, currentUser)) {
+        return sendJson(res, 403, { error: "Xác minh email trước để dùng tính năng này. Kiểm tra hộp thư (cả mục Spam) hoặc gửi lại email trong Cài đặt → Bảo mật.", needVerify: true });
+      }
+    }
+
+    /* ---------- Account security: email, password reset, 2FA, sessions, export, delete ---------- */
+    if (/^\/api\/(auth\/(forgot|reset|email\/verify|2fa\/(send|verify)|logout)|account\/)/.test(pathname)) {
+      const handled = await authx.handleAuthX({
+        req, res, pathname, method, repo, secret, currentUser, readJsonBody, sendJson, background,
+        issueUserToken, tokenPayload: req.__tokenPayload || null
+      });
+      if (handled) return;
+    }
+
     /* ---------- App downloads: latest GitHub release, cached 5 min ---------- */
     if (pathname === "/api/app/releases" && method === "GET") {
       return sendJson(res, 200, await latestAppRelease());
@@ -245,7 +268,9 @@ async function handler(req, res) {
     if (/^\/api\/(looks|ai)(\/|$)/.test(pathname) || /^\/api\/auth\/(providers|oauth\/|google\/|zalo\/)/.test(pathname)) {
       const handled = await extras.handleExtras({
         req, res, pathname, method, parsedUrl, repo, secret, currentUser, readJsonBody, sendJson,
-        issueUserToken, rateLimited: v2.rateLimited, clientIp: v2.clientIp
+        issueUserToken, rateLimited: v2.rateLimited, clientIp: v2.clientIp,
+        finishLogin: (row, how) => authx.finishLogin({ repo, secret, issueUserToken, background }, row, req, how),
+        onOAuthProfile: (row, prof) => authx.onOAuthProfile(repo, row, prof)
       });
       if (handled) return;
     }
@@ -280,56 +305,70 @@ async function handler(req, res) {
       }
     }
 
-    /* ---------- REGISTER ---------- */
+    /* ---------- REGISTER (username + email + password; email must be verified before posting) ---------- */
     if (pathname === "/api/auth/register" && method === "POST") {
+      if (v2.rateLimited(`register:${v2.clientIp(req)}`, 6, 60 * 60000)) {
+        return sendJson(res, 429, { error: "Bạn tạo tài khoản quá nhiều lần. Đợi 1 giờ rồi thử lại." });
+      }
       const body = await readJsonBody(req);
       const rawUser = String(body.username || "").trim();
       const password = String(body.password || "");
-      const displayName = String(body.displayName || rawUser).trim().slice(0, 32) || rawUser;
-      /* Sign-up always creates a student; only the admin can grant the teacher role */
+      const email = authx.normEmail(body.email);
+      const displayName = String(body.displayName || rawUser).replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 32) || rawUser;
+      /* Sign-up always creates a student; only admins can grant other roles */
       const role = "student";
 
       if (!/^[a-zA-Z0-9_.-]{3,24}$/.test(rawUser)) {
         return sendJson(res, 400, { error: "Username dài 3–24 ký tự, chỉ gồm chữ, số, _, ., -." });
       }
-      if (password.length < 4 || password.length > 128) {
-        return sendJson(res, 400, { error: "Mật khẩu phải từ 4 đến 128 ký tự." });
+      if (!authx.validEmail(email)) return sendJson(res, 400, { error: "Nhập email hợp lệ để xác minh tài khoản.", field: "email" });
+      const weak = authx.passwordProblem(password, rawUser);
+      if (weak) return sendJson(res, 400, { error: weak, field: "password" });
+      if (body.confirmPassword !== undefined && String(body.confirmPassword) !== password) {
+        return sendJson(res, 400, { error: "Hai mật khẩu chưa khớp.", field: "confirm" });
       }
       if ((await repo.getUserByUsername(rawUser))) {
-        return sendJson(res, 409, { error: "Username này đã tồn tại. Hãy chọn tên khác hoặc đăng nhập." });
+        return sendJson(res, 409, { error: "Username này đã tồn tại. Hãy chọn tên khác hoặc đăng nhập.", field: "username" });
+      }
+      if (await authx.emailOwner(repo, email)) {
+        return sendJson(res, 409, { error: "Email này đã được dùng cho một tài khoản khác. Đăng nhập hoặc dùng “Quên mật khẩu”.", field: "email" });
       }
       const blocked = await adminx.signupBlock(repo, body.inviteCode, false);
       if (blocked) return sendJson(res, 403, { error: blocked, needCode: /mã mời/.test(blocked) });
 
       const { salt, hash } = dbLib.hashPassword(password);
-      const id = String(Math.floor(100000000000 + Math.random() * 899999999999));
-      const badges = role === "teacher" ? ["Giáo viên", "6A7"] : ["6A7"];
+      const id = String(crypto.randomInt(100000000000, 999999999999));
       const userRow = (await repo.createUser({
         id,
         username: rawUser,
         displayName,
         avatarColor: dbLib.getAvatarColor(rawUser),
-        badges,
+        badges: ["6A7"],
         role,
         salt,
         passwordHash: hash,
         createdAt: new Date().toISOString()
       }));
 
-      const token = issueUserToken(userRow, secret);
-      return sendJson(res, 201, { token, user: dbLib.formatUserRow(userRow) });
+      const out = await authx.onRegister({ repo, secret, issueUserToken, background }, userRow, email, req);
+      return sendJson(res, 201, { token: out.token, user: dbLib.formatUserRow(userRow), verifySent: out.verifySent, mailReady: out.mailReady, email: authx.maskEmail(email) });
     }
 
-    /* ---------- LOGIN ---------- */
+    /* ---------- LOGIN (username or email; per-account lockout; second step when 2FA is on) ---------- */
     if (pathname === "/api/auth/login" && method === "POST") {
       const body = await readJsonBody(req);
-      const rawUser = String(body.username || "").trim();
+      const ident = String(body.username || body.email || "").trim().slice(0, 120);
       const password = String(body.password || "");
-      const userRow = (await repo.getUserByUsername(rawUser));
-
-      if (!userRow || !dbLib.verifyPassword(password, userRow.salt, userRow.password_hash)) {
-        return sendJson(res, 401, { error: "Sai username hoặc mật khẩu." });
+      const userRow = ident.includes("@") ? await authx.findUserByEmail(repo, authx.normEmail(ident)) : await repo.getUserByUsername(ident);
+      const lockKey = userRow ? `acct:${userRow.id}` : `name:${ident.toLowerCase()}`;
+      if (await authx.loginLocked(repo, lockKey)) {
+        return sendJson(res, 429, { error: "Tài khoản tạm khóa đăng nhập 15 phút vì nhập sai nhiều lần. Dùng “Quên mật khẩu” nếu cần." });
       }
+      if (!userRow || !dbLib.verifyPassword(password, userRow.salt, userRow.password_hash)) {
+        await authx.loginFailed({ repo, background }, lockKey, userRow, req);
+        return sendJson(res, 401, { error: "Sai username/email hoặc mật khẩu." });
+      }
+      await authx.loginOk(repo, lockKey);
       const lockBan = String(userRow.username || "").toLowerCase() === dbLib.ADMIN_USERNAME ? null : await adminx.banOf(repo, userRow.id);
       if (lockBan) {
         return sendJson(res, 403, { error: adminx.banMessage(lockBan), banned: true });
@@ -345,8 +384,8 @@ async function handler(req, res) {
         userRow.presence = "online";
       }
 
-      const token = issueUserToken(userRow, secret);
-      return sendJson(res, 200, { token, user: dbLib.formatUserRow(userRow) });
+      const out = await authx.finishLogin({ repo, secret, issueUserToken, background }, userRow, req, "password");
+      return sendJson(res, 200, out);
     }
 
     /* ---------- AUTH ME & PROFILE ---------- */

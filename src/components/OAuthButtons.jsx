@@ -143,7 +143,7 @@ export function useOAuthReturn(onDone, onError) {
     }
     let stopped = false;
     const finish = (data) => {
-      if (stopped || !data || !data.token) return false;
+      if (stopped || !data || (!data.token && !data.need2fa)) return false;
       stopped = true;
       clearPendingOAuth();
       cb.current.onDone?.(data);

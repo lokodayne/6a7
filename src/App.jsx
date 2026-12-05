@@ -9,6 +9,8 @@ import { ProjectViewerModal } from "./components/ProjectsHub";
 import PwaBanner from "./components/PwaBanner";
 import PwaGate, { isStandalone } from "./components/PwaGate";
 import { useOAuthReturn } from "./components/OAuthButtons";
+import { ResetPasswordDialog, TwoFactorStep, useAuthLinks } from "./ui/AccountAuth";
+import { Modal } from "./ui/primitives";
 import { refreshLooks } from "./app/looks";
 import "./styles/cosmetics.css";
 import "./styles/extras.css";
@@ -486,9 +488,15 @@ export default function App() {
     [activeChannel, fetchBootstrap, showToast, L]
   );
 
-  /* Google / Zalo sign-in coming back */
+  /* Google / Zalo sign-in coming back (accounts with 2FA get the second step first) */
+  const [oauth2fa, setOauth2fa] = useState(null);
   useOAuthReturn(
     (data) => {
+      if (data.need2fa) {
+        setAuthModal((s) => ({ ...s, open: false }));
+        setOauth2fa(data);
+        return;
+      }
       setStoredToken(data.token);
       rememberAccount(data.user, data.token);
       refreshLooks();
@@ -504,6 +512,8 @@ export default function App() {
     },
     (msg) => showToast(msg, { type: "error" })
   );
+  /* links from emails: ?auth=verify&token=… / ?auth=reset&token=… */
+  const [resetToken, setResetToken] = useAuthLinks(showToast, () => fetchBootstrap(channelRef.current));
 
   const handleLogout = useCallback(() => {
     /* this device should stop receiving the signed-out user's notifications */
@@ -515,6 +525,9 @@ export default function App() {
         sub.unsubscribe().catch(() => {});
       }).catch(() => {});
     }
+    /* end this session on the server too */
+    const old = getStoredToken();
+    if (old) fetch("/api/auth/logout", { method: "POST", headers: { Authorization: `Bearer ${old}` } }).catch(() => {});
     setStoredToken("");
     setUser(null);
     if (route.section === "dashboard" || route.section === "chat") navigate("/");
@@ -690,6 +703,35 @@ export default function App() {
           <AdminDashboardModal open={adminDashOpen} onClose={() => setAdminDashOpen(false)} onLock={handleLockAdmin} onDataChanged={() => fetchBootstrap(activeChannel)} />
           {route.section !== "chat" && !user && !pwa && <PwaBanner />}
           <PwaGate user={user} onLogout={handleLogout} />
+          {resetToken && (
+            <ResetPasswordDialog
+              token={resetToken}
+              onClose={() => setResetToken("")}
+              onDone={() => {
+                setResetToken("");
+                setStoredToken("");
+                setUser(null);
+                showToast("✅ Đã đặt mật khẩu mới. Đăng nhập lại nhé.", { type: "success" });
+                openAuth("login");
+              }}
+            />
+          )}
+          {oauth2fa && (
+            <Modal open onClose={() => setOauth2fa(null)} title="Đăng nhập" size="sm">
+              <TwoFactorStep
+                challenge={oauth2fa}
+                onCancel={() => setOauth2fa(null)}
+                onDone={(data) => {
+                  setOauth2fa(null);
+                  setStoredToken(data.token);
+                  rememberAccount(data.user, data.token);
+                  refreshLooks();
+                  handleAuthSuccess(data.user);
+                  navigate("/dashboard");
+                }}
+              />
+            </Modal>
+          )}
           <NotifyPrompt user={user} onToast={(m) => showToast(m)} />
         </LightboxProvider>
       </ConfirmProvider>

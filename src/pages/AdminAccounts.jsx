@@ -277,10 +277,8 @@ export default function AdminAccounts({ onOpenLegacyAdmin }) {
     run(u.id, () => apiRequest("/api/adminx/logout", { method: "POST", body: { userId: u.id } }), `Đã đăng xuất @${u.username} khỏi mọi thiết bị.`);
   };
   const verifyEmail = async (u) => {
-    const what = u.security.pendingEmail || u.security.email ? "email" : "số điện thoại";
-    const value = u.security.pendingEmail || u.security.email || u.security.pendingPhone;
-    if (!(await confirm({ title: `Xác minh ${what} của @${u.username}?`, text: `Chỉ làm khi bạn chắc ${value} là ${what} thật của bạn ấy (ví dụ đã hỏi trực tiếp).`, confirmLabel: "Xác minh" }))) return;
-    run(u.id, () => apiRequest("/api/adminx/verify-email", { method: "POST", body: { userId: u.id } }), `Đã xác minh ${what} của @${u.username}.`);
+    if (!(await confirm({ title: `Xác minh email của @${u.username}?`, text: `Chỉ làm khi bạn chắc ${u.security.pendingEmail || u.security.email} là email thật của bạn ấy (ví dụ đã hỏi trực tiếp).`, confirmLabel: "Xác minh" }))) return;
+    run(u.id, () => apiRequest("/api/adminx/verify-email", { method: "POST", body: { userId: u.id } }), `Đã xác minh email của @${u.username}.`);
   };
   const reset2fa = async (u) => {
     if (!(await confirm({ title: `Tắt xác minh 2 bước của @${u.username}?`, text: "Dùng khi bạn ấy mất điện thoại và mã dự phòng. Mọi thiết bị của bạn ấy sẽ bị đăng xuất. Hãy chắc chắn đúng là chủ tài khoản yêu cầu.", danger: true, confirmLabel: "Tắt 2 bước" }))) return;
@@ -431,15 +429,10 @@ export default function AdminAccounts({ onOpenLegacyAdmin }) {
                         <span className="acx-flag is-ok" title={u.security.email}>✅ email</span>
                       ) : u.security?.pendingEmail || u.security?.email ? (
                         <span className={`acx-flag${u.security.requireVerify ? " is-warn" : ""}`} title={u.security.pendingEmail || u.security.email}>✉️ chưa xác minh{u.security.requireVerify ? " · chỉ đọc" : ""}</span>
-                      ) : u.security?.phoneVerified ? null : (
+                      ) : (
                         <span className="acx-flag">không email</span>
                       )}
-                      {u.security?.phoneVerified ? (
-                        <span className="acx-flag is-ok" title={u.security.phone}>📱 SĐT</span>
-                      ) : u.security?.pendingPhone ? (
-                        <span className={`acx-flag${u.security.requireVerify && !u.security.emailVerified ? " is-warn" : ""}`} title={u.security.pendingPhone}>📱 SĐT chưa xác minh</span>
-                      ) : null}
-                      {(u.security?.twofa?.totp || u.security?.twofa?.email || u.security?.twofa?.sms) && <span className="acx-flag is-ok">🛡️ 2 bước{u.security.twofa.totp ? " · app" : ""}{u.security.twofa.email ? " · email" : ""}{u.security.twofa.sms ? " · SMS" : ""}</span>}
+                      {(u.security?.twofa?.totp || u.security?.twofa?.email) && <span className="acx-flag is-ok">🛡️ 2 bước{u.security.twofa.totp ? " · app" : ""}{u.security.twofa.email ? " · email" : ""}</span>}
                       {u.security?.lastLogin ? <span className="acx-flag">🔑 {timeAgo(new Date(u.security.lastLogin).toISOString(), lang)}</span> : null}
                       {(u.badges || []).filter((b) => b !== "6A7").slice(0, 3).map((b) => <span key={b} className="acx-flag">{b}</span>)}
                     </div>
@@ -497,10 +490,7 @@ export default function AdminAccounts({ onOpenLegacyAdmin }) {
                             {!u.security?.emailVerified && (u.security?.pendingEmail || u.security?.email) && (
                               <button type="button" role="menuitem" onClick={() => verifyEmail(u)}>✅ Xác minh email thủ công</button>
                             )}
-                            {!u.security?.emailVerified && !u.security?.pendingEmail && !u.security?.email && u.security?.pendingPhone && (
-                              <button type="button" role="menuitem" onClick={() => verifyEmail(u)}>✅ Xác minh SĐT thủ công</button>
-                            )}
-                            {(u.security?.twofa?.totp || u.security?.twofa?.email || u.security?.twofa?.sms) && (
+                            {(u.security?.twofa?.totp || u.security?.twofa?.email) && (
                               <button type="button" role="menuitem" className="is-warn" onClick={() => reset2fa(u)}>🛡️ Tắt xác minh 2 bước (mất điện thoại)</button>
                             )}
                             {u.ban ? (

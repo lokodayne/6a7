@@ -1,6 +1,6 @@
 // Lucian UX/UI Prompt #403 + #404 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#403
 import React, { useEffect, useId, useRef, useState } from "react";
-import { ForgotPassword, PhoneCodeStep, TwoFactorStep } from "./AccountAuth";
+import { ForgotPassword, TwoFactorStep } from "./AccountAuth";
 
 /* Sign-in / sign-up form shared by the auth modal and the installed-app login screen.
    #403: floating labels, blinking-eye password toggle, shake + red sweep on a wrong password,
@@ -93,12 +93,10 @@ export default function AuthForm({ mode, onSubmit, onDone, className = "" }) {
   const [displayName, setDisplayName] = useState("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
-  const [contact, setContact] = useState("email"); /* email | phone | none */
-  const [phone, setPhone] = useState("");
-  const [registered, setRegistered] = useState(null);
+  const [contact, setContact] = useState("email"); /* email | none */
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [view, setView] = useState("form"); /* form | forgot | 2fa | phone */
+  const [view, setView] = useState("form"); /* form | forgot | 2fa */
   const [challenge, setChallenge] = useState(null);
   const [invite, setInvite] = useState("");
   const [needCode, setNeedCode] = useState(false);
@@ -146,7 +144,6 @@ export default function AuthForm({ mode, onSubmit, onDone, className = "" }) {
     if (register && !/^[a-zA-Z0-9_.-]{3,24}$/.test(u)) return fail("username", "Username dài 3–24 ký tự, chỉ gồm chữ không dấu, số, _ . -");
     if (!register && u.length < 3) return fail("username", "Nhập username, email hoặc số điện thoại.");
     if (register && contact === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) return fail("email", "Nhập email thật để nhận thư xác minh tài khoản.");
-    if (register && contact === "phone" && !/^(\+?84|0)\d{9}$/.test(phone.replace(/[\s().-]/g, ""))) return fail("phone", "Nhập số điện thoại Việt Nam, ví dụ 0912 345 678.");
     if (register && !ready) return fail("password", "Mật khẩu chưa đủ 3 điều kiện bên dưới.");
     if (!password) return fail("password", "Nhập mật khẩu nhé.");
     if (register && confirm !== password) return fail("confirm", "Hai mật khẩu chưa khớp.");
@@ -154,19 +151,12 @@ export default function AuthForm({ mode, onSubmit, onDone, className = "" }) {
     setLive("Đang kiểm tra");
     try {
       const data = await onSubmit(register
-        ? { username: u, contact, email: contact === "email" ? email.trim() : "", phone: contact === "phone" ? phone.trim() : "", password, confirmPassword: confirm, displayName: displayName.trim(), inviteCode: invite.trim() }
+        ? { username: u, contact, email: contact === "email" ? email.trim() : "", password, confirmPassword: confirm, displayName: displayName.trim(), inviteCode: invite.trim() }
         : { username: u, password });
       if (data && data.need2fa) {
         setState("idle");
         setChallenge(data);
         setView("2fa");
-        return;
-      }
-      if (register && data && data.contact === "phone" && data.phoneSent) {
-        /* stay here for the SMS code; the account already exists and is signed in */
-        setState("idle");
-        setRegistered(data);
-        setView("phone");
         return;
       }
       setState("ok");
@@ -185,7 +175,7 @@ export default function AuthForm({ mode, onSubmit, onDone, className = "" }) {
         setShake((n) => n + 1);
         return;
       }
-      const field = err?.data?.field || (/email/i.test(text) ? "email" : /điện thoại|SMS/i.test(text) ? "phone" : /username|tồn tại/i.test(text) && !/mật khẩu/i.test(text) ? "username" : "password");
+      const field = err?.data?.field || (/email/i.test(text) ? "email" : /username|tồn tại/i.test(text) && !/mật khẩu/i.test(text) ? "username" : "password");
       fail(field, text);
     }
   };
@@ -195,17 +185,13 @@ export default function AuthForm({ mode, onSubmit, onDone, className = "" }) {
     return <TwoFactorStep challenge={challenge} onDone={(data) => onDone?.(data)} onCancel={() => { setView("form"); setChallenge(null); setPassword(""); }} />;
   }
   if (view === "forgot") return <ForgotPassword onBack={() => setView("form")} />;
-  if (view === "phone" && registered) {
-    const finish = (verified) => onDone?.({ ...registered, phoneVerified: verified });
-    return <PhoneCodeStep token={registered.token} phoneHint={registered.phone} onDone={() => finish(true)} onSkip={() => finish(false)} />;
-  }
   return (
     <form className={`ux u403 u404 ${className}`} data-lv={register ? score(password) : undefined} onSubmit={submit} noValidate autoComplete="on">
       {register && (
         <FloatField label="Tên hiển thị (tùy chọn)" value={displayName} onChange={setDisplayName} maxLength={32} autoComplete="nickname" />
       )}
       <FloatField
-        label={register ? "Username" : "Username, email hoặc SĐT"}
+        label={register ? "Username" : "Username hoặc email"}
         value={username}
         onChange={(v) => { setUsername(v); clearErr("username"); }}
         err={errField === "username"}
@@ -218,32 +204,18 @@ export default function AuthForm({ mode, onSubmit, onDone, className = "" }) {
       />
       {register && (
         <div className="tf-contact">
-          <span id={`${rulesId}-c`}>Xác minh & lấy lại mật khẩu bằng</span>
+          <span id={`${rulesId}-c`}>Email để xác minh & lấy lại mật khẩu</span>
           <div className="tf-seg" role="radiogroup" aria-labelledby={`${rulesId}-c`}>
-            {[["email", "Email"], ["phone", "SĐT"], ["none", "Bỏ qua"]].map(([k, label]) => (
+            {[["email", "Dùng email"], ["none", "Bỏ qua email"]].map(([k, label]) => (
               <button key={k} type="button" role="radio" aria-checked={contact === k} className={contact === k ? "is-on" : ""} onClick={() => { setContact(k); setErrField(""); setMsg(""); }}>
                 {label}
               </button>
             ))}
           </div>
           {contact === "none" && (
-            <p className="tf-small tf-warn">Không có email hay số điện thoại thì bạn <b>không tự lấy lại được mật khẩu</b> khi quên — chỉ quản trị viên lớp đặt lại giúp được. Bạn có thể thêm sau trong Cài đặt → Bảo mật.</p>
+            <p className="tf-small tf-warn">Không có email thì bạn <b>không tự lấy lại được mật khẩu</b> khi quên — chỉ quản trị viên lớp đặt lại giúp được. Bạn có thể thêm sau trong Cài đặt → Bảo mật.</p>
           )}
         </div>
-      )}
-      {register && contact === "phone" && (
-        <FloatField
-          label="Số điện thoại (nhận mã SMS)"
-          type="tel"
-          value={phone}
-          onChange={(v) => { setPhone(v.replace(/[^\d+\s().-]/g, "").slice(0, 18)); clearErr("phone"); }}
-          err={errField === "phone"}
-          shakeKey={errField === "phone" ? shake : 0}
-          autoComplete="tel"
-          inputMode="tel"
-          maxLength={18}
-          describedBy={errField === "phone" ? msgId : undefined}
-        />
       )}
       {register && contact === "email" && (
         <FloatField

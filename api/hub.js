@@ -8,7 +8,6 @@ const extras = require("../lib/extras");
 const chatx = require("../lib/chatx");
 const adminx = require("../lib/adminx");
 const authx = require("../lib/authx");
-const smsLib = require("../lib/sms");
 
 /* Keep work alive after the response on Vercel (waitUntil); plain promise locally. */
 let vercelWaitUntil = null;
@@ -306,9 +305,9 @@ async function handler(req, res) {
       }
     }
 
-    /* ---------- REGISTER (username + password, plus email OR phone to verify, or neither) ----------
-       email → verification link; phone → SMS code; both must be verified before posting.
-       Without either the account works right away but only an admin can reset its password. */
+    /* ---------- REGISTER (username + password + email to verify, or no email) ----------
+       With an email the account must verify it before posting. Without one it works right away
+       but only an admin can reset its password. */
     if (pathname === "/api/auth/register" && method === "POST") {
       if (v2.rateLimited(`register:${v2.clientIp(req)}`, 6, 60 * 60000)) {
         return sendJson(res, 429, { error: "Bạn tạo tài khoản quá nhiều lần. Đợi 1 giờ rồi thử lại." });
@@ -316,9 +315,8 @@ async function handler(req, res) {
       const body = await readJsonBody(req);
       const rawUser = String(body.username || "").trim();
       const password = String(body.password || "");
-      const contact = ["email", "phone", "none"].includes(body.contact) ? body.contact : "email";
-      const email = contact === "email" ? authx.normEmail(body.email) : "";
-      const phone = contact === "phone" ? smsLib.normPhone(body.phone) : "";
+      const noEmail = body.contact === "none";
+      const email = noEmail ? "" : authx.normEmail(body.email);
       const displayName = String(body.displayName || rawUser).replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 32) || rawUser;
       /* Sign-up always creates a student; only admins can grant other roles */
       const role = "student";
@@ -326,12 +324,7 @@ async function handler(req, res) {
       if (!/^[a-zA-Z0-9_.-]{3,24}$/.test(rawUser)) {
         return sendJson(res, 400, { error: "Username dài 3–24 ký tự, chỉ gồm chữ, số, _, ., -." });
       }
-      if (contact === "email" && !authx.validEmail(email)) return sendJson(res, 400, { error: "Nhập email hợp lệ để xác minh tài khoản.", field: "email" });
-      if (contact === "phone") {
-        if (!phone) return sendJson(res, 400, { error: "Số điện thoại không hợp lệ (ví dụ 0912 345 678).", field: "phone" });
-        if (!smsLib.phoneAllowed(phone)) return sendJson(res, 400, { error: "Hiện chỉ hỗ trợ số điện thoại Việt Nam.", field: "phone" });
-        if (!smsLib.smsConfigured()) return sendJson(res, 503, { error: "Máy chủ chưa cấu hình gửi SMS. Hãy dùng email hoặc bỏ qua bước này.", field: "phone" });
-      }
+      if (!noEmail && !authx.validEmail(email)) return sendJson(res, 400, { error: "Nhập email hợp lệ để xác minh tài khoản.", field: "email" });
       const weak = authx.passwordProblem(password, rawUser);
       if (weak) return sendJson(res, 400, { error: weak, field: "password" });
       if (body.confirmPassword !== undefined && String(body.confirmPassword) !== password) {
@@ -339,9 +332,6 @@ async function handler(req, res) {
       }
       if ((await repo.getUserByUsername(rawUser))) {
         return sendJson(res, 409, { error: "Username này đã tồn tại. Hãy chọn tên khác hoặc đăng nhập.", field: "username" });
-      }
-      if (phone && (await authx.phoneOwner(repo, phone))) {
-        return sendJson(res, 409, { error: "Số điện thoại này đã được dùng cho một tài khoản khác.", field: "phone" });
       }
       if (email && (await authx.emailOwner(repo, email))) {
         return sendJson(res, 409, { error: "Email này đã được dùng cho một tài khoản khác. Đăng nhập hoặc dùng “Quên mật khẩu”.", field: "email" });
@@ -363,36 +353,23 @@ async function handler(req, res) {
         createdAt: new Date().toISOString()
       }));
 
-      const out = await authx.onRegister({ repo, secret, issueUserToken, background }, userRow, { email, phone }, req);
-      return sendJson(res, 201, {
-        token: out.token,
-        user: dbLib.formatUserRow(userRow),
-        contact,
-        verifySent: out.verifySent,
-        mailReady: out.mailReady,
-        email: authx.maskEmail(email),
-        phoneSent: out.phoneSent,
-        phoneError: out.phoneError,
-        phone: smsLib.maskPhone(phone)
-      });
+      const out = await authx.onRegister({ repo, secret, issueUserToken, background }, userRow, email, req);
+      return sendJson(res, 201, { token: out.token, user: dbLib.formatUserRow(userRow), contact: noEmail ? "none" : "email", verifySent: out.verifySent, mailReady: out.mailReady, email: authx.maskEmail(email) });
     }
 
-    /* ---------- LOGIN (username, email or phone; per-account lockout; second step when 2FA is on) ---------- */
+    /* ---------- LOGIN (username or email; per-account lockout; second step when 2FA is on) ---------- */
     if (pathname === "/api/auth/login" && method === "POST") {
       const body = await readJsonBody(req);
       const ident = String(body.username || body.email || "").trim().slice(0, 120);
       const password = String(body.password || "");
-      const asPhone = !ident.includes("@") && /^[+\d][\d\s().-]{7,}$/.test(ident) ? smsLib.normPhone(ident) : "";
-      const userRow = ident.includes("@")
-        ? await authx.findUserByEmail(repo, authx.normEmail(ident))
-        : (await repo.getUserByUsername(ident)) || (asPhone ? await authx.findUserByPhone(repo, asPhone) : null);
+      const userRow = ident.includes("@") ? await authx.findUserByEmail(repo, authx.normEmail(ident)) : await repo.getUserByUsername(ident);
       const lockKey = userRow ? `acct:${userRow.id}` : `name:${ident.toLowerCase()}`;
       if (await authx.loginLocked(repo, lockKey)) {
         return sendJson(res, 429, { error: "Tài khoản tạm khóa đăng nhập 15 phút vì nhập sai nhiều lần. Dùng “Quên mật khẩu” nếu cần." });
       }
       if (!userRow || !dbLib.verifyPassword(password, userRow.salt, userRow.password_hash)) {
         await authx.loginFailed({ repo, background }, lockKey, userRow, req);
-        return sendJson(res, 401, { error: "Sai tên đăng nhập hoặc mật khẩu." });
+        return sendJson(res, 401, { error: "Sai username/email hoặc mật khẩu." });
       }
       await authx.loginOk(repo, lockKey);
       const lockBan = String(userRow.username || "").toLowerCase() === dbLib.ADMIN_USERNAME ? null : await adminx.banOf(repo, userRow.id);

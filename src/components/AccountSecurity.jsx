@@ -3,6 +3,7 @@ import { apiRequest, setStoredToken } from "../lib/api";
 import { useToast } from "../context/ToastContext";
 import { Button, Modal, Skeleton } from "../ui/primitives";
 import { FloatField, PasswordMeter, passwordReady } from "../ui/AuthForm";
+import CodeBoxes from "../ui/CodeBoxes";
 
 /* Settings → Bảo mật tài khoản: email, password, 2FA, backup codes, sessions, activity, export / delete */
 
@@ -80,24 +81,19 @@ function BackupCodes({ codes, onClose }) {
 }
 
 function TotpSetup({ setup, onDone, onClose }) {
-  const [code, setCode] = useState("");
-  const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const submit = async (e) => {
-    e.preventDefault();
-    setBusy(true);
+  const tryCode = async (code) => {
     setErr("");
     try {
-      onDone(await apiRequest("/api/account/2fa/totp/enable", { method: "POST", body: { code } }));
+      return await apiRequest("/api/account/2fa/totp/enable", { method: "POST", body: { code } });
     } catch (e2) {
       setErr(e2.message);
-    } finally {
-      setBusy(false);
+      throw e2;
     }
   };
   return (
     <Modal open onClose={onClose} title="Bật ứng dụng xác thực" size="sm">
-      <form className="ux u403 sec-ask" onSubmit={submit}>
+      <div className="ux u403 sec-ask">
         <ol className="sec-steps">
           <li>Cài <b>Google Authenticator</b>, <b>Microsoft Authenticator</b> hoặc ứng dụng tương tự.</li>
           <li>
@@ -106,10 +102,9 @@ function TotpSetup({ setup, onDone, onClose }) {
           </li>
           <li>Nhập mã 6 số mà ứng dụng hiển thị.</li>
         </ol>
-        <FloatField label="Mã 6 số" value={code} onChange={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" err={Boolean(err)} />
+        <CodeBoxes label="Mã 6 số từ ứng dụng xác thực" autoFocus={false} onSubmit={tryCode} onVerified={onDone} />
         <p className={`u403-msg${err ? " is-on" : ""}`} aria-live="polite">{err}</p>
-        <Button type="submit" loading={busy} disabled={code.length !== 6}>Bật xác minh 2 bước</Button>
-      </form>
+      </div>
     </Modal>
   );
 }
@@ -158,7 +153,7 @@ export default function AccountSecurity({ user, onSignedOut }) {
   const [codes, setCodes] = useState(null);
   const [totp, setTotp] = useState(null);
   const [newEmail, setNewEmail] = useState("");
-  const [emailCode, setEmailCode] = useState("");
+  const [emailRound, setEmailRound] = useState(0);
   const [busy, setBusy] = useState("");
 
   const load = useCallback(async () => {
@@ -245,17 +240,28 @@ export default function AccountSecurity({ user, onSignedOut }) {
             {data.pendingEmail && (
               <p className="sec-note">
                 Đang chờ xác minh: <b>{data.pendingEmail}</b> ·{" "}
-                <button type="button" className="tf-link" disabled={busy === "resend"} onClick={() => run("resend", async () => { await apiRequest("/api/account/email/resend", { method: "POST" }); ok("Đã gửi lại email xác minh (mã mới)."); })}>
+                <button type="button" className="tf-link" disabled={busy === "resend"} onClick={() => run("resend", async () => { await apiRequest("/api/account/email/resend", { method: "POST" }); setEmailRound((n) => n + 1); ok("Đã gửi lại email xác minh (mã mới)."); })}>
                   Gửi lại mã
                 </button>
               </p>
             )}
             {(data.pendingEmail || (data.email && !data.emailVerified)) && (
               <>
-                <form className="sec-inline" onSubmit={(e) => { e.preventDefault(); run("email-code", async () => { await apiRequest("/api/account/email/verify-code", { method: "POST", body: { code: emailCode } }); setEmailCode(""); ok("Đã xác minh email."); await load(); }); }}>
-                  <input className="ui-input" value={emailCode} onChange={(e) => setEmailCode(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="Mã 6 số trong email" aria-label="Mã xác minh email" inputMode="numeric" autoComplete="one-time-code" />
-                  <Button type="submit" variant="soft" loading={busy === "email-code"} disabled={emailCode.length !== 6}>Xác minh</Button>
-                </form>
+                <p className="sec-note">Nhập mã 6 số trong email xác minh:</p>
+                <CodeBoxes
+                  label="Mã 6 số trong email"
+                  autoFocus={false}
+                  resetKey={emailRound}
+                  onSubmit={async (code) => {
+                    try {
+                      return await apiRequest("/api/account/email/verify-code", { method: "POST", body: { code } });
+                    } catch (e2) {
+                      showToast(e2.message, { type: "error" });
+                      throw e2;
+                    }
+                  }}
+                  onVerified={async () => { ok("Đã xác minh email."); await load(); }}
+                />
                 <p className="sec-note">Không thấy email? Kiểm tra thư mục <b>Thư rác / Spam</b>, rồi bấm “Gửi lại mã” nếu cần.</p>
               </>
             )}

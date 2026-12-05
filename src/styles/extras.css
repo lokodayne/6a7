@@ -201,15 +201,21 @@ html[data-theme="dark"] .oa-btn.is-google { background: #1f2430; color: #f3f4f6;
 .dash-theme-bg { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 0; display: block; image-rendering: pixelated; pointer-events: none; }
 .member-dashboard.has-theme { position: relative; z-index: 1; background: transparent; }
 body:has(.member-dashboard.has-theme) { background: #000; }
+/* The theme background is redrawn ~30 times a second, and every blur on top of it is redrawn with it.
+   Measured in the desktop app: ~45-60 fps with a blur on every card, a steady 100 fps with
+   solid-tint cards and a light blur on the sidebar and top bar only. */
 .member-dashboard.has-theme .glass-card,
 .member-dashboard.has-theme .eco-card,
-.member-dashboard.has-theme .cz-panel { backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2); }
+.member-dashboard.has-theme .cz-panel,
+.member-dashboard.has-theme .btn-ghost { backdrop-filter: none; -webkit-backdrop-filter: none; }
+.member-dashboard.has-theme .dash-sidebar,
+.member-dashboard.has-theme .dash-topbar { backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .member-dashboard.has-theme.is-light .glass-card,
-.member-dashboard.has-theme.is-light .cz-panel { background: rgba(255, 255, 255, .72); }
-.member-dashboard.has-theme.is-light .dash-sidebar { background: rgba(255, 255, 255, .62); }
+.member-dashboard.has-theme.is-light .cz-panel { background: rgba(255, 255, 255, .84); }
+.member-dashboard.has-theme.is-light .dash-sidebar { background: rgba(255, 255, 255, .7); }
 .member-dashboard.has-theme.is-light .dash-topbar { background: rgba(255, 255, 255, .55); }
 .member-dashboard.has-theme.is-dark { color: #eef2ff; }
-.member-dashboard.has-theme.is-dark .dash-sidebar { background: rgba(8, 12, 28, .62); border-right-color: rgba(255, 255, 255, .08); color: #e5e7eb; }
+.member-dashboard.has-theme.is-dark .dash-sidebar { background: rgba(8, 12, 28, .7); border-right-color: rgba(255, 255, 255, .08); color: #e5e7eb; }
 .member-dashboard.has-theme.is-dark .dash-topbar { background: rgba(8, 12, 28, .5); border-bottom-color: rgba(255, 255, 255, .08); }
 .member-dashboard.has-theme.is-dark .dash-topbar-title,
 .member-dashboard.has-theme.is-dark .dash-subhead,
@@ -218,7 +224,7 @@ body:has(.member-dashboard.has-theme) { background: #000; }
 .member-dashboard.has-theme.is-dark .dash-foot-btn,
 .member-dashboard.has-theme.is-dark .dash-brand-text { color: #eef2ff; }
 .member-dashboard.has-theme.is-dark .glass-card,
-.member-dashboard.has-theme.is-dark .cz-panel { background: rgba(12, 18, 40, .66); color: #eef2ff; border-color: rgba(255, 255, 255, .1); }
+.member-dashboard.has-theme.is-dark .cz-panel { background: rgba(12, 18, 40, .8); color: #eef2ff; border-color: rgba(255, 255, 255, .1); }
 .member-dashboard.has-theme.is-dark .glass-card p,
 .member-dashboard.has-theme.is-dark .glass-card span,
 .member-dashboard.has-theme.is-dark .glass-card strong,

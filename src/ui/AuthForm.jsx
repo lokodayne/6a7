@@ -1,6 +1,6 @@
 // Lucian UX/UI Prompt #403 + #404 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#403
 import React, { useEffect, useId, useRef, useState } from "react";
-import { ForgotPassword, TwoFactorStep } from "./AccountAuth";
+import { EmailCodeStep, ForgotPassword, TwoFactorStep } from "./AccountAuth";
 
 /* Sign-in / sign-up form shared by the auth modal and the installed-app login screen.
    #403: floating labels, blinking-eye password toggle, shake + red sweep on a wrong password,
@@ -96,7 +96,8 @@ export default function AuthForm({ mode, onSubmit, onDone, className = "" }) {
   const [contact, setContact] = useState("email"); /* email | none */
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [view, setView] = useState("form"); /* form | forgot | 2fa */
+  const [view, setView] = useState("form"); /* form | forgot | 2fa | code */
+  const [registered, setRegistered] = useState(null);
   const [challenge, setChallenge] = useState(null);
   const [invite, setInvite] = useState("");
   const [needCode, setNeedCode] = useState(false);
@@ -159,6 +160,13 @@ export default function AuthForm({ mode, onSubmit, onDone, className = "" }) {
         setView("2fa");
         return;
       }
+      if (register && data && data.verifySent) {
+        /* stay here for the 6-digit code; the account already exists and is signed in */
+        setState("idle");
+        setRegistered(data);
+        setView("code");
+        return;
+      }
       setState("ok");
       setLive(register ? "Đã tạo tài khoản" : "Đã đăng nhập");
       setTimeout(() => {
@@ -185,6 +193,10 @@ export default function AuthForm({ mode, onSubmit, onDone, className = "" }) {
     return <TwoFactorStep challenge={challenge} onDone={(data) => onDone?.(data)} onCancel={() => { setView("form"); setChallenge(null); setPassword(""); }} />;
   }
   if (view === "forgot") return <ForgotPassword onBack={() => setView("form")} />;
+  if (view === "code" && registered) {
+    const finish = (verified) => onDone?.({ ...registered, emailVerified: verified });
+    return <EmailCodeStep token={registered.token} emailHint={registered.email} onDone={() => finish(true)} onSkip={() => finish(false)} />;
+  }
   return (
     <form className={`ux u403 u404 ${className}`} data-lv={register ? score(password) : undefined} onSubmit={submit} noValidate autoComplete="on">
       {register && (

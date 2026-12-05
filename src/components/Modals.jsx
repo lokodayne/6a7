@@ -203,8 +203,10 @@ export function AuthModal({ open, initialMode, onClose, onAuthSuccess }) {
               mode === "register"
                 ? data.contact === "none"
                   ? `Chào mừng ${data.user.displayName}! Nhớ kỹ mật khẩu nhé — có thể thêm email sau trong Cài đặt → Bảo mật.`
-                  : data.verifySent
-                      ? `Chào mừng ${data.user.displayName}! Đã gửi email xác minh tới ${data.email} — mở thư để kích hoạt chat & đăng bài.`
+                  : data.emailVerified
+                    ? `Chào mừng ${data.user.displayName}! Đã xác minh email.`
+                    : data.verifySent
+                      ? `Chào mừng ${data.user.displayName}! Nhập mã trong email (Cài đặt → Bảo mật) để mở chat & đăng bài. Không thấy thư thì kiểm tra Thư rác.`
                       : `Chào mừng ${data.user.displayName}! Xác minh email trong Cài đặt → Bảo mật để mở đầy đủ tính năng.`
                 : `Xin chào ${data.user.displayName}!`,
               { type: "success", duration: mode === "register" ? 9000 : undefined }

@@ -131,6 +131,57 @@ export function ForgotPassword({ onBack }) {
   );
 }
 
+/* right after signing up: type the 6-digit code from the verification email */
+export function EmailCodeStep({ token, emailHint, onDone, onSkip }) {
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(`Đã gửi mã 6 số tới ${emailHint || "email của bạn"}. Mã hết hạn sau 30 phút.`);
+  const [err, setErr] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault();
+    if (code.length !== 6) return;
+    setBusy(true);
+    try {
+      await apiRequest("/api/account/email/verify-code", { method: "POST", body: { code }, token });
+      onDone();
+    } catch (e2) {
+      setErr(true);
+      setMsg(e2.message);
+      setCode("");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const resend = async () => {
+    setBusy(true);
+    try {
+      await apiRequest("/api/account/email/resend", { method: "POST", body: {}, token });
+      setErr(false);
+      setMsg("Đã gửi lại mã mới. Mã cũ không dùng được nữa.");
+      setCode("");
+    } catch (e2) {
+      setErr(true);
+      setMsg(e2.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form className="ux u403 tf-step" onSubmit={submit} noValidate>
+      <h3 className="tf-title">📧 Nhập mã xác minh</h3>
+      <FloatField label="Mã 6 số trong email" value={code} onChange={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" err={err} />
+      <p className={`u403-msg is-on${err ? "" : " is-info"}`} aria-live="polite">{msg}</p>
+      <p className="tf-small tf-warn">Không thấy email? Hãy kiểm tra thư mục <b>Thư rác / Spam</b> (hoặc tab Quảng cáo trong Gmail).</p>
+      <Button type="submit" loading={busy} disabled={code.length !== 6}>Xác minh</Button>
+      <div className="tf-alt">
+        <button type="button" className="tf-link" onClick={resend} disabled={busy}>Gửi lại mã</button>
+        <button type="button" className="tf-link" onClick={onSkip}>Để sau</button>
+      </div>
+      <p className="tf-small">Chưa xác minh thì tài khoản chỉ xem được, chưa chat hay đăng bài. Có thể nhập mã sau trong Cài đặt → Bảo mật.</p>
+    </form>
+  );
+}
+
 export function ResetPasswordDialog({ token, onClose, onDone }) {
   const [pw, setPw] = useState("");
   const [pw2, setPw2] = useState("");

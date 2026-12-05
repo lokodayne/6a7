@@ -158,6 +158,7 @@ export default function AccountSecurity({ user, onSignedOut }) {
   const [codes, setCodes] = useState(null);
   const [totp, setTotp] = useState(null);
   const [newEmail, setNewEmail] = useState("");
+  const [emailCode, setEmailCode] = useState("");
   const [busy, setBusy] = useState("");
 
   const load = useCallback(async () => {
@@ -244,10 +245,19 @@ export default function AccountSecurity({ user, onSignedOut }) {
             {data.pendingEmail && (
               <p className="sec-note">
                 Đang chờ xác minh: <b>{data.pendingEmail}</b> ·{" "}
-                <button type="button" className="tf-link" disabled={busy === "resend"} onClick={() => run("resend", async () => { await apiRequest("/api/account/email/resend", { method: "POST" }); ok("Đã gửi lại email xác minh."); })}>
-                  Gửi lại email
+                <button type="button" className="tf-link" disabled={busy === "resend"} onClick={() => run("resend", async () => { await apiRequest("/api/account/email/resend", { method: "POST" }); ok("Đã gửi lại email xác minh (mã mới)."); })}>
+                  Gửi lại mã
                 </button>
               </p>
+            )}
+            {(data.pendingEmail || (data.email && !data.emailVerified)) && (
+              <>
+                <form className="sec-inline" onSubmit={(e) => { e.preventDefault(); run("email-code", async () => { await apiRequest("/api/account/email/verify-code", { method: "POST", body: { code: emailCode } }); setEmailCode(""); ok("Đã xác minh email."); await load(); }); }}>
+                  <input className="ui-input" value={emailCode} onChange={(e) => setEmailCode(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="Mã 6 số trong email" aria-label="Mã xác minh email" inputMode="numeric" autoComplete="one-time-code" />
+                  <Button type="submit" variant="soft" loading={busy === "email-code"} disabled={emailCode.length !== 6}>Xác minh</Button>
+                </form>
+                <p className="sec-note">Không thấy email? Kiểm tra thư mục <b>Thư rác / Spam</b>, rồi bấm “Gửi lại mã” nếu cần.</p>
+              </>
             )}
             {data.requireVerify && !data.emailVerified && <p className="sec-warn">Tài khoản mới cần xác minh email trước khi chat, đăng bài hoặc tải tệp lên.</p>}
             <form className="sec-inline" onSubmit={changeEmail}>

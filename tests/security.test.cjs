@@ -433,3 +433,21 @@ test("sign-up without email works right away and sends nothing", async () => {
   assert.equal(mails().length, before);
   assert.equal((await login(username, "Lop6a7None!9")).status, 200);
 });
+
+/* ---------------- 6-digit email code ---------------- */
+test("sign-up email carries a 6-digit code that verifies the account once", async () => {
+  const u = await register();
+  const token = u.data.token;
+  const first = lastMail(u.email, "verify").vars.code;
+  assert.match(first, /^\d{6}$/);
+  assert.equal((await api("/api/account/email/resend", { method: "POST", token, body: {} })).status, 200);
+  const code = lastMail(u.email, "verify").vars.code;
+  if (code !== first) assert.equal((await api("/api/account/email/verify-code", { method: "POST", token, body: { code: first } })).status, 400, "old code stops working after resend");
+  const wrong = code === "000000" ? "111111" : "000000";
+  assert.equal((await api("/api/account/email/verify-code", { method: "POST", token, body: { code: wrong } })).status, 400);
+  const ok = await api("/api/account/email/verify-code", { method: "POST", token, body: { code } });
+  assert.equal(ok.status, 200, JSON.stringify(ok.data));
+  assert.notEqual((await api("/api/messages", { method: "POST", token, body: { channel: "sanh-chung", text: "hi" } })).status, 403);
+  assert.equal((await api("/api/account/email/verify-code", { method: "POST", token, body: { code } })).status, 400, "single use");
+  assert.equal((await api("/api/account/email/verify-code", { method: "POST", body: { code } })).status, 401, "needs sign-in");
+});

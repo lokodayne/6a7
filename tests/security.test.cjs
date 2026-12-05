@@ -451,3 +451,13 @@ test("sign-up email carries a 6-digit code that verifies the account once", asyn
   assert.equal((await api("/api/account/email/verify-code", { method: "POST", token, body: { code } })).status, 400, "single use");
   assert.equal((await api("/api/account/email/verify-code", { method: "POST", body: { code } })).status, 401, "needs sign-in");
 });
+
+/* ---------------- deleted accounts free their email ---------------- */
+test("an email from a deleted account can sign up again", async () => {
+  const u = await registerVerified();
+  const del = await api("/api/account/delete", { method: "POST", token: u.token, body: { password: u.password, confirm: "XÓA" } });
+  assert.equal(del.status, 200, JSON.stringify(del.data));
+  const again = await register({ email: u.email });
+  assert.equal(again.status, 201, JSON.stringify(again.data));
+  assert.equal(again.data.verifySent, true);
+});

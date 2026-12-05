@@ -1093,6 +1093,7 @@ async function handler(req, res) {
         if (String(target.username || "").toLowerCase() === dbLib.ADMIN_USERNAME) {
           return sendJson(res, 400, { error: "Không thể xóa tài khoản quản trị gốc 6a7." });
         }
+        await authx.forgetAccount(repo, id); /* frees the email so it can sign up again */
         (await repo.deleteUser(id));
         return sendJson(res, 200, { ok: true, deletedId: id });
       }

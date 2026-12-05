@@ -1,7 +1,16 @@
 import React, { useEffect, useState } from "react";
 
-/* After signing in on a phone or tablet, 6A7 must be used from the installed app (PWA).
-   Desktop browsers (Windows, macOS, Linux) are never blocked. */
+/* After signing in on a phone or tablet, 6A7 asks to be used from the installed app (PWA).
+   "Tiếp tục trên trình duyệt" skips it for good on this device (6a7_pwa_skip in localStorage).
+   Desktop browsers (Windows, macOS, Linux) are never asked. */
+export const PWA_SKIP_KEY = "6a7_pwa_skip";
+export function pwaSkipped() {
+  try {
+    return localStorage.getItem(PWA_SKIP_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
 
 /* The Windows / macOS / Linux / Android apps open the site with ?app=<platform>; remember it */
 export function nativeApp() {
@@ -28,7 +37,7 @@ export function mobilePlatform() {
 }
 
 export function needsPwaGate() {
-  return Boolean(mobilePlatform()) && !isStandalone();
+  return Boolean(mobilePlatform()) && !isStandalone() && !pwaSkipped();
 }
 
 /* ---- Install guide: depends on iOS version (Safari's UI changed) and the browser ---- */
@@ -196,6 +205,13 @@ export default function PwaGate({ user, onLogout }) {
     } catch {}
   };
 
+  const skip = () => {
+    try {
+      localStorage.setItem(PWA_SKIP_KEY, "1");
+    } catch {}
+    setGate(false);
+  };
+
   const install = async () => {
     if (!prompt) return;
     setInstalling(true);
@@ -214,7 +230,7 @@ export default function PwaGate({ user, onLogout }) {
         <img src="/assets/header-avatar.jpg" alt="" width="84" height="84" className="pwa-gate-logo" />
         <h1 id="pwa-gate-title">Cài ứng dụng 6A7 để tiếp tục</h1>
         <p className="pwa-gate-lead">
-          Chào {user.displayName || user.username}! Trên điện thoại và máy tính bảng, 6A7 chỉ dùng được trong ứng dụng đã cài — mở nhanh hơn, mượt hơn và nhận thông báo tốt hơn.
+          Chào {user.displayName || user.username}! Trên điện thoại và máy tính bảng, 6A7 chạy tốt nhất trong ứng dụng đã cài — mở nhanh hơn, mượt hơn và nhận thông báo tốt hơn.
         </p>
         {ios && <Chips label="Phiên bản iOS" options={IOS_VERSIONS} value={iosVersion} onChange={setIosVersion} />}
         <Chips label="Trình duyệt" options={ios ? IOS_BROWSERS : ANDROID_BROWSERS} value={browser} onChange={setBrowser} />
@@ -233,6 +249,8 @@ export default function PwaGate({ user, onLogout }) {
             {installing ? "Đang mở trình cài…" : "Cài ứng dụng 6A7"}
           </button>
         )}
+        <button type="button" className="pwa-gate-skip" onClick={skip}>Tiếp tục trên trình duyệt, không cài app</button>
+        <p className="pwa-gate-hint">Trên trình duyệt vẫn dùng được đầy đủ, chỉ là thông báo có thể đến chậm hơn. Muốn cài lại: Cài đặt → Ứng dụng.</p>
         <button type="button" className="pwa-gate-link" onClick={onLogout}>Đăng xuất</button>
       </div>
     </div>

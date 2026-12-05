@@ -16,6 +16,7 @@ const EVENT = {
   "email-verified": "Xác minh email",
   "email-verified-by-admin": "Quản trị viên xác minh email",
   "email-change-requested": "Yêu cầu đổi email",
+  "phone-change-requested": "Yêu cầu thêm / đổi số điện thoại",
   "reset-requested": "Yêu cầu đặt lại mật khẩu",
   "password-reset": "Đặt lại mật khẩu",
   "password-reset-by-admin": "Quản trị viên đặt lại mật khẩu",
@@ -158,6 +159,8 @@ export default function AccountSecurity({ user, onSignedOut }) {
   const [codes, setCodes] = useState(null);
   const [totp, setTotp] = useState(null);
   const [newEmail, setNewEmail] = useState("");
+  const [newPhone, setNewPhone] = useState("");
+  const [phoneCode, setPhoneCode] = useState("");
   const [busy, setBusy] = useState("");
 
   const load = useCallback(async () => {
@@ -209,6 +212,25 @@ export default function AccountSecurity({ user, onSignedOut }) {
       ok(`📧 Đã gửi email xác minh tới ${email}. Mở thư để hoàn tất.`);
     });
   };
+  const changePhone = (e) => {
+    e.preventDefault();
+    const phone = newPhone.trim();
+    if (!/^(\+?84|0)\d{9}$/.test(phone.replace(/[\s().-]/g, ""))) return fail(new Error("Nhập số điện thoại Việt Nam, ví dụ 0912 345 678."));
+    confirmWith(data.phone ? "Đổi số điện thoại" : "Thêm số điện thoại", async (password) => {
+      const r = await apiRequest("/api/account/phone", { method: "POST", body: { phone, password } });
+      setNewPhone("");
+      ok(`📱 Đã gửi mã SMS tới ${r.phoneHint}. Nhập mã bên dưới.`);
+    });
+  };
+  const verifyPhone = (e) => {
+    e.preventDefault();
+    run("phone-verify", async () => {
+      await apiRequest("/api/account/phone/verify", { method: "POST", body: { code: phoneCode } });
+      setPhoneCode("");
+      ok("Đã xác minh số điện thoại.");
+      await load();
+    });
+  };
   const exportData = () =>
     run("export", async () => {
       const r = await apiRequest("/api/account/export");
@@ -229,6 +251,7 @@ export default function AccountSecurity({ user, onSignedOut }) {
       ) : (
         <>
           {!data.mailReady && <p className="sec-warn">⚠️ Máy chủ chưa cấu hình gửi email nên chưa thể gửi thư xác minh / mã qua email. Báo quản trị viên lớp.</p>}
+          {data.requireVerify && !data.emailVerified && !data.phoneVerified && <p className="sec-warn">Tài khoản mới cần xác minh email hoặc số điện thoại trước khi chat, đăng bài hoặc tải tệp lên.</p>}
 
           {/* email */}
           <div className="sec-block">
@@ -249,11 +272,38 @@ export default function AccountSecurity({ user, onSignedOut }) {
                 </button>
               </p>
             )}
-            {data.requireVerify && !data.emailVerified && <p className="sec-warn">Tài khoản mới cần xác minh email trước khi chat, đăng bài hoặc tải tệp lên.</p>}
             <form className="sec-inline" onSubmit={changeEmail}>
               <input className="ui-input" type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder={data.email ? "Email mới" : "ban@gmail.com"} aria-label="Email mới" autoComplete="email" maxLength={120} />
               <Button type="submit" variant="soft" disabled={!newEmail.trim()}>{data.email ? "Đổi email" : "Thêm email"}</Button>
             </form>
+          </div>
+
+          {/* phone */}
+          <div className="sec-block">
+            <h3>📱 Số điện thoại</h3>
+            {data.phone ? (
+              <p>
+                <b>{data.phone}</b> <span className="sec-badge is-ok">Đã xác minh</span>{" "}
+                <button type="button" className="tf-link" onClick={() => confirmWith("Gỡ số điện thoại", (password) => apiRequest("/api/account/phone/remove", { method: "POST", body: { password } }).then(() => ok("Đã gỡ số điện thoại.")), { danger: true, cta: "Gỡ", extra: data.twofa.sms ? <p className="sec-warn">Mã 2 bước qua SMS cũng sẽ tắt.</p> : null })}>Gỡ</button>
+              </p>
+            ) : (
+              <p className="ui-muted">Chưa có số điện thoại. Thêm số để nhận mã qua SMS khi quên mật khẩu hoặc khi đăng nhập.</p>
+            )}
+            {data.pendingPhone && (
+              <form className="sec-inline" onSubmit={verifyPhone}>
+                <input className="ui-input" value={phoneCode} onChange={(e) => setPhoneCode(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder={`Mã SMS gửi tới ${data.pendingPhone}`} aria-label="Mã SMS" inputMode="numeric" autoComplete="one-time-code" />
+                <Button type="submit" variant="soft" loading={busy === "phone-verify"} disabled={phoneCode.length !== 6}>Xác minh</Button>
+                <button type="button" className="tf-link" disabled={busy === "phone-resend"} onClick={() => run("phone-resend", async () => { await apiRequest("/api/account/phone/resend", { method: "POST" }); ok("Đã gửi lại mã SMS."); })}>Gửi lại mã</button>
+              </form>
+            )}
+            {data.smsReady ? (
+              <form className="sec-inline" onSubmit={changePhone}>
+                <input className="ui-input" type="tel" value={newPhone} onChange={(e) => setNewPhone(e.target.value.replace(/[^\d+\s().-]/g, "").slice(0, 18))} placeholder={data.phone ? "Số điện thoại mới" : "0912 345 678"} aria-label="Số điện thoại" autoComplete="tel" inputMode="tel" />
+                <Button type="submit" variant="soft" disabled={!newPhone.trim()}>{data.phone ? "Đổi số" : "Thêm số"}</Button>
+              </form>
+            ) : (
+              <p className="sec-note">Máy chủ chưa cấu hình gửi SMS nên chưa thêm được số điện thoại.</p>
+            )}
           </div>
 
           {/* password */}
@@ -289,7 +339,15 @@ export default function AccountSecurity({ user, onSignedOut }) {
                   <Button size="sm" disabled={!data.emailVerified || !data.mailReady} onClick={() => confirmWith("Bật mã qua email", async (password) => { const r = await apiRequest("/api/account/2fa/email/enable", { method: "POST", body: { password } }); ok("Đã bật mã qua email."); if (r.backupCodes) setCodes(r.backupCodes); })}>Bật</Button>
                 )}
               </li>
-              {(data.twofa.totp || data.twofa.email) && (
+              <li>
+                <div><b>💬 Mã qua SMS</b><small>{data.phone ? `Gửi mã 6 số tới ${data.phone}.` : "Cần xác minh số điện thoại trước."}</small></div>
+                {data.twofa.sms ? (
+                  <Button size="sm" variant="soft" onClick={() => confirmWith("Tắt mã qua SMS", (password) => apiRequest("/api/account/2fa/disable", { method: "POST", body: { password, method: "sms" } }).then(() => ok("Đã tắt mã qua SMS.")), { danger: true, cta: "Tắt" })}>Tắt</Button>
+                ) : (
+                  <Button size="sm" disabled={!data.phoneVerified || !data.smsReady} onClick={() => confirmWith("Bật mã qua SMS", async (password) => { const r = await apiRequest("/api/account/2fa/sms/enable", { method: "POST", body: { password } }); ok("Đã bật mã qua SMS."); if (r.backupCodes) setCodes(r.backupCodes); })}>Bật</Button>
+                )}
+              </li>
+              {(data.twofa.totp || data.twofa.email || data.twofa.sms) && (
                 <li>
                   <div><b>🧾 Mã dự phòng</b><small>Còn {data.twofa.backupLeft} mã chưa dùng.</small></div>
                   <Button size="sm" variant="soft" onClick={() => confirmWith("Tạo mã dự phòng mới", async (password) => setCodes((await apiRequest("/api/account/2fa/backup", { method: "POST", body: { password } })).backupCodes), { cta: "Tạo mã mới", extra: <p className="sec-warn">Các mã cũ sẽ hết hiệu lực.</p> })}>Tạo mới</Button>

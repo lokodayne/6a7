@@ -720,6 +720,7 @@ body.is-pwa-gated { overflow: hidden; }
 .pwa-gate-btn { width: 100%; min-height: 52px; border: 0; border-radius: 999px; background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; font: 700 1rem var(--font-ui); cursor: pointer; box-shadow: 0 14px 30px -14px var(--accent-glow); margin-bottom: 8px; }
 .pwa-gate-btn:disabled { opacity: 0.7; }
 .pwa-gate-link { border: 0; background: none; color: var(--ink-3); font: 600 0.9rem var(--font-ui); padding: 10px; cursor: pointer; }
+.pwa-gate-skip { min-height: 44px; border-radius: 14px; border: 1px solid var(--line-2, rgba(20, 52, 102, 0.14)); background: var(--surface, #fff); color: var(--ink-1, #0f1b2d); font: 600 0.92rem var(--font-ui); padding: 0 16px; cursor: pointer; }
 
 /* ---------- Motion polish: light, 60 fps friendly ---------- */
 /* Gentle lift on interactive cards (transform only, no layout or filter work) */

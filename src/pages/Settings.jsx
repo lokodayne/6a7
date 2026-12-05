@@ -11,6 +11,7 @@ import { apiRequest } from "../lib/api";
 import { prepareImage, uploadDataUrl } from "../lib/media";
 import { Avatar, Breadcrumbs, Button, PageHero, Segmented, useConfirm } from "../ui/primitives";
 import AccountSecurity from "../components/AccountSecurity";
+import { PWA_SKIP_KEY, mobilePlatform, pwaSkipped } from "../components/PwaGate";
 
 function Row({ title, desc, children }) {
   return (
@@ -41,6 +42,7 @@ export default function Settings({ user, onOpenAuth, onOpenProfile }) {
   const act = useActivity();
   const { prefs, setPref, resetPrefs, lowEnd, lite, reducedMotion } = usePrefs();
   const [installEvt, setInstallEvt] = useState(null);
+  const [pwaOff, setPwaOff] = useState(() => pwaSkipped());
   const [busy, setBusy] = useState(false);
   usePageMeta(L("Cài đặt", "Settings"));
 
@@ -176,6 +178,13 @@ export default function Settings({ user, onOpenAuth, onOpenProfile }) {
               </Button>
             )}
           </Row>
+          {!standalone && mobilePlatform() && (
+            <Row title={L("Nhắc cài ứng dụng trên điện thoại", "Ask to install the app on phones")} desc={pwaOff ? L("Đang tắt: bạn dùng 6A7 trên trình duyệt.", "Off: you use 6A7 in the browser.") : L("Đang bật: sau khi đăng nhập sẽ hiện hướng dẫn cài app.", "On: install steps show after sign-in.")}>
+              <Button size="sm" variant="ghost" onClick={() => { try { if (pwaOff) localStorage.removeItem(PWA_SKIP_KEY); else localStorage.setItem(PWA_SKIP_KEY, "1"); } catch {} setPwaOff(!pwaOff); }}>
+                {pwaOff ? L("Bật lại", "Turn on") : L("Tắt", "Turn off")}
+              </Button>
+            </Row>
+          )}
           <Row title={L("Yêu thích & lịch sử", "Favorites & history")} desc={L(`${act.favorites.length} kỷ niệm yêu thích · ${act.recent.length} đã xem gần đây`, `${act.favorites.length} favorites · ${act.recent.length} recently viewed`)}>
             <Button size="sm" variant="ghost" onClick={() => activity.clearRecent()}>{L("Xóa lịch sử xem", "Clear history")}</Button>
           </Row>

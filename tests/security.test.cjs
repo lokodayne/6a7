@@ -16,6 +16,7 @@ const ROOT = path.join(__dirname, "..");
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "6a7-sec-"));
 const DB = path.join(TMP, "test.sqlite");
 const MAILS = path.join(TMP, "mail.jsonl");
+const SMSES = path.join(TMP, "sms.jsonl");
 const PORT = 18000 + Math.floor(Math.random() * 2000);
 const BASE = `http://127.0.0.1:${PORT}`;
 let server;
@@ -41,6 +42,13 @@ const mails = () => (fs.existsSync(MAILS) ? fs.readFileSync(MAILS, "utf8").trim(
 const lastMail = (to, template) => mails().filter((m) => m.to === to && (!template || m.template === template)).pop();
 const linkToken = (m) => (m.vars.url.match(/token=([A-Za-z0-9_-]+)/) || [])[1];
 const uniq = (p) => `${p}${crypto.randomBytes(3).toString("hex")}`;
+const smses = () => (fs.existsSync(SMSES) ? fs.readFileSync(SMSES, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+const lastSmsCode = (e164) => {
+  const m = smses().filter((x) => x.to === e164).pop();
+  return m && (m.text.match(/\b(\d{6})\b/) || [])[1];
+};
+const newPhone = () => `09${String(crypto.randomInt(0, 1e8)).padStart(8, "0")}`;
+const e164 = (local) => `+84${local.slice(1)}`;
 
 /* RFC 6238 code from the base32 secret the server shows during setup */
 const { _totpAt, _b32decode } = require("../lib/authx");
@@ -66,7 +74,7 @@ const login = (ident, password, ip) => api("/api/auth/login", { method: "POST", 
 test.before(async () => {
   server = spawn(process.execPath, ["server.js"], {
     cwd: ROOT,
-    env: { ...process.env, PORT: String(PORT), SQLITE_PATH: DB, MAIL_CAPTURE_FILE: MAILS, SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "", SUPABASE_SECRET_KEY: "", MONGODB_URI: "", RESEND_API_KEY: "", SMTP_HOST: "", VERCEL: "", NODE_ENV: "test" },
+    env: { ...process.env, PORT: String(PORT), SQLITE_PATH: DB, MAIL_CAPTURE_FILE: MAILS, SMS_CAPTURE_FILE: SMSES, SMS_PROVIDER: "", ESMS_API_KEY: "", TWILIO_ACCOUNT_SID: "", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "", SUPABASE_SECRET_KEY: "", MONGODB_URI: "", RESEND_API_KEY: "", SMTP_HOST: "", VERCEL: "", NODE_ENV: "test" },
     stdio: ["ignore", "pipe", "pipe"]
   });
   server.stderr.on("data", (d) => process.env.DEBUG_TESTS && process.stderr.write(d));
@@ -421,4 +429,92 @@ test("admin 'sign out everywhere' ends the user's sessions", async () => {
   assert.equal((await api("/api/adminx/logout", { method: "POST", token: t.token, body: { userId: s.id } })).status, 200);
   assert.equal((await api("/api/auth/me", { token: s.token })).status, 401);
   assert.equal((await api("/api/auth/me", { token: t.token })).status, 200);
+});
+
+/* ---------------- phone number / SMS ---------------- */
+async function registerPhone(phone) {
+  const username = uniq("p");
+  const password = "Lop6a7Sms!9";
+  const r = await api("/api/auth/register", { method: "POST", body: { username, contact: "phone", phone, password, confirmPassword: password } });
+  return { ...r, username, password };
+}
+
+test("sign-up with a phone number: SMS code verifies it, duplicates refused, login by phone", async () => {
+  const phone = newPhone();
+  const u = await registerPhone(phone);
+  assert.equal(u.status, 201, JSON.stringify(u.data));
+  assert.equal(u.data.phoneSent, true);
+  const token = u.data.token;
+  assert.equal((await api("/api/messages", { method: "POST", token, body: { channel: "sanh-chung", text: "hi" } })).status, 403, "read-only until verified");
+
+  const code = lastSmsCode(e164(phone));
+  assert.match(code, /^\d{6}$/);
+  const wrong = code === "111111" ? "222222" : "111111";
+  assert.equal((await api("/api/account/phone/verify", { method: "POST", token, body: { code: wrong } })).status, 400);
+  assert.equal((await api("/api/account/phone/verify", { method: "POST", token, body: { code } })).status, 200);
+  assert.equal((await api("/api/account/phone/verify", { method: "POST", token, body: { code } })).status, 400, "code is single use");
+  assert.notEqual((await api("/api/messages", { method: "POST", token, body: { channel: "sanh-chung", text: "hi" } })).status, 403);
+
+  const dup = await registerPhone(phone.replace(/^0/, "+84"));
+  assert.equal(dup.status, 409);
+  assert.equal(dup.data.field, "phone");
+  const byPhone = await login(phone.replace(/(\d{4})(\d{3})/, "$1 $2 "), u.password);
+  assert.equal(byPhone.status, 200, JSON.stringify(byPhone.data));
+  const sec = await api("/api/account/security", { token });
+  assert.equal(sec.data.phoneVerified, true);
+  assert.ok(!JSON.stringify(sec.data).includes(code), "no codes in the API");
+});
+
+test("foreign numbers are refused (SMS fraud protection)", async () => {
+  const r = await registerPhone("+12025550123");
+  assert.equal(r.status, 400);
+  assert.equal(r.data.field, "phone");
+  assert.equal(smses().filter((m) => m.to === "+12025550123").length, 0);
+});
+
+test("sign-up without email or phone works right away and sends nothing", async () => {
+  const before = mails().length + smses().length;
+  const username = uniq("n");
+  const r = await api("/api/auth/register", { method: "POST", body: { username, contact: "none", password: "Lop6a7None!9", confirmPassword: "Lop6a7None!9" } });
+  assert.equal(r.status, 201, JSON.stringify(r.data));
+  assert.notEqual((await api("/api/messages", { method: "POST", token: r.data.token, body: { channel: "sanh-chung", text: "hi" } })).status, 403);
+  assert.equal(mails().length + smses().length, before);
+  assert.equal((await login(username, "Lop6a7None!9")).status, 200);
+});
+
+test("forgot password by SMS: no enumeration, code resets once, sessions revoked", async () => {
+  const phone = newPhone();
+  const u = await registerPhone(phone);
+  await api("/api/account/phone/verify", { method: "POST", token: u.data.token, body: { code: lastSmsCode(e164(phone)) } });
+  const unknown = await api("/api/auth/forgot", { method: "POST", body: { phone: newPhone() } });
+  const known = await api("/api/auth/forgot", { method: "POST", body: { phone } });
+  assert.equal(unknown.status, 200);
+  assert.equal(known.status, 200);
+  assert.equal(unknown.data.message, known.data.message, "same answer either way");
+  const code = lastSmsCode(e164(phone));
+  const wrong = code === "333333" ? "444444" : "333333";
+  assert.equal((await api("/api/auth/reset", { method: "POST", body: { phone, code: wrong, password: "NewPass6a7x" } })).status, 400);
+  assert.equal((await api("/api/auth/reset", { method: "POST", body: { phone, code, password: "NewPass6a7x" } })).status, 200);
+  assert.equal((await api("/api/auth/reset", { method: "POST", body: { phone, code, password: "Other6a7pass" } })).status, 400, "single use");
+  assert.equal((await api("/api/auth/me", { token: u.data.token })).status, 401, "old sessions revoked");
+  assert.equal((await login(u.username, "NewPass6a7x")).status, 200);
+});
+
+test("SMS two-step sign-in", async () => {
+  const phone = newPhone();
+  const u = await registerPhone(phone);
+  const token = u.data.token;
+  assert.equal((await api("/api/account/2fa/sms/enable", { method: "POST", token, body: { password: u.password } })).status, 400, "needs a verified phone");
+  await api("/api/account/phone/verify", { method: "POST", token, body: { code: lastSmsCode(e164(phone)) } });
+  const en = await api("/api/account/2fa/sms/enable", { method: "POST", token, body: { password: u.password } });
+  assert.equal(en.status, 200, JSON.stringify(en.data));
+  assert.equal(en.data.backupCodes.length, 10);
+  const s1 = await login(u.username, u.password);
+  assert.equal(s1.data.need2fa, true);
+  assert.ok(s1.data.methods.includes("sms"));
+  assert.ok(!s1.data.token);
+  assert.equal((await api("/api/auth/2fa/send", { method: "POST", body: { ticket: s1.data.ticket, method: "sms" } })).status, 200);
+  const ok = await api("/api/auth/2fa/verify", { method: "POST", body: { ticket: s1.data.ticket, method: "sms", code: lastSmsCode(e164(phone)) } });
+  assert.equal(ok.status, 200, JSON.stringify(ok.data));
+  assert.ok(ok.data.token);
 });

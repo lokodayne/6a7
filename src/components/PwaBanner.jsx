@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { PWA_DISMISSED_KEY } from "../lib/api";
+import { pwaSkipped } from "./PwaGate";
 
 function detectMobileBrowser() {
   const ua = navigator.userAgent || "";
@@ -70,7 +71,7 @@ export default function PwaBanner() {
     return () => window.removeEventListener("beforeinstallprompt", onBeforeInstall);
   }, []);
 
-  if (!info || dismissed) return null;
+  if (!info || dismissed || pwaSkipped()) return null;
 
   const dismiss = () => {
     sessionStorage.setItem(PWA_DISMISSED_KEY, "1");

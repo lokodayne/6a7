@@ -451,6 +451,13 @@ html[data-theme="dark"] .u432-doc .fd { fill: var(--ux-line-2); }
 .tf-link { border: 0; background: none; padding: 0; color: var(--accent, #2f6fed); font: inherit; font-size: .88rem; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .tf-link:disabled { opacity: .5; cursor: default; }
 .tf-forgot { justify-self: end; margin-top: -4px; }
+.tf-contact { display: grid; gap: 8px; }
+.tf-contact > span { font-size: .82rem; font-weight: 600; color: var(--ink-3, #5b6b82); }
+.tf-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: var(--surface-2, rgba(20, 52, 102, .06)); }
+.tf-seg button { min-height: 36px; border: 0; border-radius: 9px; background: none; color: var(--ink-2, #3a4e6b); font: inherit; font-size: .86rem; font-weight: 600; cursor: pointer; transition: background 150ms, color 150ms; }
+.tf-seg button.is-on { background: var(--surface, #fff); color: var(--ink-1, #0f1b2d); box-shadow: 0 1px 3px rgba(15, 27, 45, .12); }
+.tf-seg button:focus-visible { outline: 2px solid var(--accent, #2f6fed); outline-offset: 1px; }
+.tf-warn { padding: 8px 10px; border-radius: 10px; background: rgba(245, 158, 11, .12); color: var(--ink-2, #3a4e6b); line-height: 1.5; }
 .u403-msg.is-info { color: var(--ink-2, #33415c); }
 .sec .sec-block { padding: 16px 0; border-top: 1px solid var(--line, #e5eaf2); }
 .sec .sec-block:first-of-type { border-top: 0; }

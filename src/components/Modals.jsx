@@ -201,9 +201,15 @@ export function AuthModal({ open, initialMode, onClose, onAuthSuccess }) {
             rememberAccount(data.user, data.token);
             showToast(
               mode === "register"
-                ? data.verifySent
-                  ? `Chào mừng ${data.user.displayName}! Đã gửi email xác minh tới ${data.email} — mở thư để kích hoạt chat & đăng bài.`
-                  : `Chào mừng ${data.user.displayName}! Xác minh email trong Cài đặt → Bảo mật để mở đầy đủ tính năng.`
+                ? data.contact === "none"
+                  ? `Chào mừng ${data.user.displayName}! Nhớ kỹ mật khẩu nhé — có thể thêm email/SĐT sau trong Cài đặt → Bảo mật.`
+                  : data.contact === "phone"
+                    ? data.phoneVerified
+                      ? `Chào mừng ${data.user.displayName}! Đã xác minh số điện thoại.`
+                      : `Chào mừng ${data.user.displayName}! Nhập mã SMS trong Cài đặt → Bảo mật để mở chat & đăng bài.`
+                    : data.verifySent
+                      ? `Chào mừng ${data.user.displayName}! Đã gửi email xác minh tới ${data.email} — mở thư để kích hoạt chat & đăng bài.`
+                      : `Chào mừng ${data.user.displayName}! Xác minh email trong Cài đặt → Bảo mật để mở đầy đủ tính năng.`
                 : `Xin chào ${data.user.displayName}!`,
               { type: "success", duration: mode === "register" ? 9000 : undefined }
             );

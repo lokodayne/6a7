@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useEffect, useState } from "react";
+import { logoSrc } from "../lib/appLogo";
 import { LangSwitch, useI18n } from "../context/I18nContext";
 import { useToast } from "../context/ToastContext";
 import { apiRequest, initialsOf } from "../lib/api";
@@ -121,7 +122,7 @@ export default function MemberDashboard({
         <aside id="dash-sidebar" className={`dash-sidebar${mobileMenuOpen ? " is-open" : ""}`}>
           <div className="dash-brand">
             <span className="brand-avatar-wrap">
-              <img src="/assets/header-avatar.jpg" alt="6A7" className="brand-avatar" width="868" height="865" />
+              <img src={logoSrc()} alt="6A7" className="brand-avatar" width="868" height="865" />
             </span>
             <div className="dash-brand-text">
               <strong>6A7 Portal</strong>

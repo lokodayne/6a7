@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { logoSrc } from "../lib/appLogo";
 import { apiRequest, rememberAccount, setStoredToken } from "../lib/api";
 import { ThemeCanvas } from "./DashTheme";
 import { OAuthRow, OrDivider } from "./OAuthButtons";
@@ -13,7 +14,7 @@ export default function PwaLogin({ onAuthSuccess, onToast }) {
       <div className="pl-card">
         <div className="pl-logo">
           <span className="pl-logo-ring" aria-hidden="true" />
-          <img src="/assets/header-avatar.jpg" alt="6A7" width="84" height="84" />
+          <img src={logoSrc()} alt="6A7" width="84" height="84" />
         </div>
         <h1 className="pl-title"><span>6</span><span>A</span><span>7</span></h1>
         <p className="pl-sub">{mode === "register" ? "Tạo tài khoản để vào lớp" : "Chào mừng trở lại lớp mình 👋"}</p>

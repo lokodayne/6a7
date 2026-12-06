@@ -8,6 +8,7 @@ import { AdminDashboardModal, AdminGateModal } from "./components/AdminModals";
 import { ProjectViewerModal } from "./components/ProjectsHub";
 import PwaBanner from "./components/PwaBanner";
 import PwaGate, { isStandalone } from "./components/PwaGate";
+import { logoSrc } from "./lib/appLogo";
 import { useOAuthReturn } from "./components/OAuthButtons";
 import { ResetPasswordDialog, TwoFactorStep, useAuthLinks } from "./ui/AccountAuth";
 import { Modal } from "./ui/primitives";
@@ -128,7 +129,7 @@ function IntroLoader() {
     <div className={`intro${phase === "leaving" ? " is-leaving" : ""}`} role="status" aria-label="Đang tải 6A7">
       <div className="intro-core">
         <span className="intro-ring" />
-        <img src="/assets/header-avatar.jpg" alt="" width="88" height="88" />
+        <img src={logoSrc()} alt="" width="88" height="88" />
       </div>
       <p className="intro-word"><span>6</span><span>A</span><span>7</span></p>
       <span className="intro-bar"><i /></span>

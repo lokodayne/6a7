@@ -11,6 +11,7 @@ import { sfx } from "./audio";
 import { useLook } from "../app/looks";
 import { LookAvatar, LookName } from "../ui/cosmetics";
 import { nativeApp } from "../components/PwaGate";
+import { inInstalledApp, logoSrc } from "../lib/appLogo";
 
 /* Uses the member's own photo + decoration when they set one in the dashboard */
 function UserAvatar({ user, mediaId, size, ring }) {
@@ -178,6 +179,7 @@ export function Header({ user, onOpenAuth, onOpenProfile, onLogout, onOpenSearch
   const { isDark, setPref } = usePrefs();
   const route = useRoute();
   const inApp = Boolean(nativeApp());
+  const appLogo = inInstalledApp(); /* installed app / PWA: the logo already reads 6A7, so the text beside it is dropped */
   const [mobileOpen, setMobileOpen] = useState(false);
   const brandRef = useMagnetic(0.18);
   useEffect(() => setMobileOpen(false), [route.key]);
@@ -193,14 +195,16 @@ export function Header({ user, onOpenAuth, onOpenProfile, onLogout, onOpenSearch
     <>
       <header className="sh-header">
         <div className="sh-bar">
-          <a href="/" className="sh-brand" ref={brandRef} aria-label="6A7 – Trang chủ">
+          <a href="/" className={`sh-brand${appLogo ? " is-app" : ""}`} ref={brandRef} aria-label="6A7 – Trang chủ">
             <span className="sh-brand-mark">
-              <img src="/assets/header-avatar.jpg" alt="" width="36" height="36" />
+              <img src={logoSrc()} alt="" width="36" height="36" />
             </span>
-            <span className="sh-brand-text">
-              <strong>6A7</strong>
-              <small>THCS Vân Đồn · Q.4</small>
-            </span>
+            {!appLogo && (
+              <span className="sh-brand-text">
+                <strong>6A7</strong>
+                <small>THCS Vân Đồn · Q.4</small>
+              </span>
+            )}
           </a>
           <nav className="sh-nav-wrap" aria-label={L("Điều hướng chính", "Main navigation")}>
             <NavLinks section={route.section} L={L} />

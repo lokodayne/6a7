@@ -5,6 +5,8 @@ import Icon from "./Icons";
 import { useCall, useSpeaking } from "./chat/useCall";
 import ImageViewer, { openChatImage } from "./chat/ImageViewer";
 import { LookAvatar, LookName } from "../ui/cosmetics";
+import FriendsPanel from "./FriendsPanel";
+import { presenceLine } from "../lib/lastSeen";
 import { useLook } from "../app/looks";
 import { ThemeCanvas, themeTone } from "./DashTheme";
 import "../styles/chat.css";
@@ -855,9 +857,6 @@ export default function ChatPage({
   const [search, setSearch] = useState("");
   const [pending, setPending] = useState([]);
   const [reactOver, setReactOver] = useState({}); /* messageId -> reactions shown before the server confirms */
-  const [friendName, setFriendName] = useState("");
-  const [groupName, setGroupName] = useState("");
-  const [groupMembers, setGroupMembers] = useState("");
   const [invite, setInvite] = useState("");
   const [ignoredCalls, setIgnoredCalls] = useState({});
   const [replyTo, setReplyTo] = useState(null);
@@ -893,7 +892,7 @@ export default function ChatPage({
   if (activeDm) {
     icon = "@";
     heading = activeDm.user.displayName;
-    subtitle = `Tin nhắn riêng với @${activeDm.user.username}`;
+    subtitle = `@${activeDm.user.username} · ${presenceLine(activeDm.user)}`;
   } else if (activeGroup) {
     icon = "👥";
     heading = activeGroup.name;
@@ -1157,23 +1156,19 @@ export default function ChatPage({
       return null;
     }
   };
-  const addFriend = (e) => {
-    e.preventDefault();
-    const u = friendName.trim().replace(/^@/, "");
-    if (!u) return;
-    act(() => apiRequest("/api/friends/request", { method: "POST", body: { username: u } }), (r) => r.message || "Đã gửi lời mời!").then((r) => r && setFriendName(""));
-  };
+  /* these return true on success so the panel can clear its form */
+  const addFriend = async (username) => Boolean(await act(() => apiRequest("/api/friends/request", { method: "POST", body: { username } }), (r) => r.message || "Đã gửi lời mời!"));
   const respond = (requestId, action) =>
     act(() => apiRequest("/api/friends/respond", { method: "POST", body: { requestId, action } }), action === "accept" ? "Đã chấp nhận kết bạn!" : "Đã từ chối.");
-  const createGroup = async (e) => {
-    e.preventDefault();
-    if (!groupName.trim()) return;
-    const r = await act(() => apiRequest("/api/groups", { method: "POST", body: { name: groupName.trim(), memberUsernames: groupMembers } }), (x) => `Đã tạo nhóm "${x.group.name}"`);
-    if (r) {
-      setGroupName("");
-      setGroupMembers("");
-      onSelectChannel(r.group.channelId);
-    }
+  const unfriend = async (f) => {
+    if (!window.confirm(`Hủy kết bạn với ${f.user.displayName}? Tin nhắn cũ vẫn còn.`)) return;
+    const r = await act(() => apiRequest(`/api/friends?friendId=${encodeURIComponent(f.user.id)}`, { method: "DELETE" }), `Đã hủy kết bạn với ${f.user.displayName}.`);
+    if (r && activeChannel === f.dmChannel) onSelectChannel("sanh-chung");
+  };
+  const createGroup = async (name, memberUsernames) => {
+    const r = await act(() => apiRequest("/api/groups", { method: "POST", body: { name, memberUsernames } }), (x) => `Đã tạo nhóm "${x.group.name}"`);
+    if (r) onSelectChannel(r.group.channelId);
+    return Boolean(r);
   };
   const inviteMember = (e) => {
     e.preventDefault();
@@ -1281,46 +1276,18 @@ export default function ChatPage({
             </>
           ) : (
             <>
-              <form className="cx-inline" onSubmit={addFriend}>
-                <input value={friendName} onChange={(e) => setFriendName(e.target.value)} placeholder="Kết bạn bằng @username" aria-label="Username cần kết bạn" />
-                <button type="submit" className="cx-btn is-sm">Thêm</button>
-              </form>
-              {incoming.length > 0 && (
-                <>
-                  <p className="cx-cat">Lời mời ({incoming.length})</p>
-                  {incoming.map((r) => (
-                    <div key={r.requestId} className="cx-req">
-                      <Avatar uid={r.user.id} name={r.user.displayName} color={r.user.avatarColor} size={28} deco={false} />
-                      <span>@{r.user.username}</span>
-                      <button type="button" className="cx-icon-btn is-ok" onClick={() => respond(r.requestId, "accept")} aria-label="Chấp nhận"><Icon name="check" size={15} /></button>
-                      <button type="button" className="cx-icon-btn is-no" onClick={() => respond(r.requestId, "decline")} aria-label="Từ chối"><Icon name="x" size={15} /></button>
-                    </div>
-                  ))}
-                </>
-              )}
-              {outgoing.length > 0 && <p className="cx-muted">Đang chờ: {outgoing.map((o) => `@${o.user.username}`).join(", ")}</p>}
-              <p className="cx-cat">Tin nhắn riêng</p>
-              {friends.length === 0 && <p className="cx-muted">Chưa có bạn bè. Thêm bằng username ở trên.</p>}
-              {friends.map((f) => (
-                <button key={f.dmChannel} type="button" className={`cx-ch is-person${activeChannel === f.dmChannel ? " is-active" : ""}`} onClick={() => pickChannel(f.dmChannel)}>
-                  <Avatar uid={f.user.id} name={f.user.displayName} color={f.user.avatarColor} size={28} presence={f.user.presence} deco={false} />
-                  <LookName uid={f.user.id} className="cx-ch-name">{f.user.displayName}</LookName>
-                </button>
-              ))}
-              <p className="cx-cat">Nhóm riêng</p>
-              {groups.map((g) => (
-                <button key={g.channelId} type="button" className={`cx-ch${activeChannel === g.channelId ? " is-active" : ""}`} onClick={() => pickChannel(g.channelId)}>
-                  <span className="cx-ch-ico">👥</span>
-                  <span className="cx-ch-name">{g.name}</span>
-                </button>
-              ))}
-              <form className="cx-stack" onSubmit={createGroup}>
-                <input value={groupName} onChange={(e) => setGroupName(e.target.value)} placeholder="Tên nhóm mới" maxLength={48} aria-label="Tên nhóm" />
-                <div className="cx-inline">
-                  <input value={groupMembers} onChange={(e) => setGroupMembers(e.target.value)} placeholder="user1, user2" aria-label="Thành viên" />
-                  <button type="submit" className="cx-btn is-sm">Tạo</button>
-                </div>
-              </form>
+              <FriendsPanel
+                friends={friends}
+                incoming={incoming}
+                outgoing={outgoing}
+                groups={groups}
+                activeChannel={activeChannel}
+                onPick={pickChannel}
+                onAdd={addFriend}
+                onRespond={respond}
+                onUnfriend={unfriend}
+                onCreateGroup={createGroup}
+              />
             </>
           )}
         </div>

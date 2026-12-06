@@ -399,7 +399,7 @@ export default function AccountSecurity({ user, onSignedOut }) {
 function DeleteConfirm() {
   return (
     <div className="sec-warn">
-      <p>Xóa tài khoản, mọi tin nhắn bạn đã gửi, liên kết Google và dữ liệu bảo mật. <b>Không thể khôi phục.</b> Nên tải dữ liệu về trước.</p>
+      <p>Xóa tài khoản, mọi tin nhắn bạn đã gửi, liên kết Google và dữ liệu bảo mật. <b>Không thể khôi phục.</b> Nên tải dữ liệu về trước. (Tài khoản không truy cập quá 90 ngày cũng tự bị xóa như vậy.)</p>
       <label htmlFor="sec-del-confirm">Gõ <b>XÓA</b> để xác nhận:</label>
       <input id="sec-del-confirm" className="ui-input" autoComplete="off" />
     </div>

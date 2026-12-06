@@ -17,3 +17,5 @@ export function inInstalledApp() {
 }
 
 export const logoSrc = () => (inInstalledApp() ? APP : WEB);
+/* the installed apps are called "6A7 Space"; the website keeps "6A7" */
+export const brandName = () => (inInstalledApp() ? "6A7 Space" : "6A7");

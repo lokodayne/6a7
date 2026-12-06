@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect, useState } from "react";
-import { logoSrc } from "../lib/appLogo";
+import { brandName, logoSrc } from "../lib/appLogo";
 import { LangSwitch, useI18n } from "../context/I18nContext";
 import { useToast } from "../context/ToastContext";
 import { apiRequest, initialsOf } from "../lib/api";
@@ -125,7 +125,7 @@ export default function MemberDashboard({
               <img src={logoSrc()} alt="6A7" className="brand-avatar" width="868" height="865" />
             </span>
             <div className="dash-brand-text">
-              <strong>6A7 Portal</strong>
+              <strong>{brandName() === "6A7" ? "6A7 Portal" : brandName()}</strong>
               <small>{user.extraRole === "admin" ? "Admin" : user.extraRole === "dev" ? "Dev" : user.extraRole === "staff" ? "Staff" : user.role === "teacher" ? "Giáo viên" : "Học sinh"} • {user.stars || 0} sao</small>
             </div>
             <button

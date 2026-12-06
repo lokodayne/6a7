@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { logoSrc } from "../lib/appLogo";
+import { announceNewAccount } from "./NoticeGate";
 import { apiRequest, rememberAccount, setStoredToken } from "../lib/api";
 import { ThemeCanvas } from "./DashTheme";
 import { OAuthRow, OrDivider } from "./OAuthButtons";
@@ -16,7 +17,7 @@ export default function PwaLogin({ onAuthSuccess, onToast }) {
           <span className="pl-logo-ring" aria-hidden="true" />
           <img src={logoSrc()} alt="6A7" width="84" height="84" />
         </div>
-        <h1 className="pl-title"><span>6</span><span>A</span><span>7</span></h1>
+        <h1 className="pl-title" aria-label="6A7 Space"><span>6</span><span>A</span><span>7</span><span className="pl-space"> Space</span></h1>
         <p className="pl-sub">{mode === "register" ? "Tạo tài khoản để vào lớp" : "Chào mừng trở lại lớp mình 👋"}</p>
 
         <OAuthRow onError={(m) => onToast(m)} />
@@ -31,6 +32,7 @@ export default function PwaLogin({ onAuthSuccess, onToast }) {
             setStoredToken(data.token);
             rememberAccount(data.user, data.token);
             onAuthSuccess(data.user);
+            if (mode === "register") announceNewAccount({ contact: data.contact });
           }}
         />
         <button type="button" className="pl-switch" onClick={() => setMode((m) => (m === "login" ? "register" : "login"))}>

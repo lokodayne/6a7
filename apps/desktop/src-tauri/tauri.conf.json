@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "6A7",
+  "productName": "6A7 Space",
   "version": "1.0.0",
   "identifier": "space.tapthe6a7.app",
   "build": {
@@ -10,7 +10,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "6A7 – THCS Vân Đồn",
+        "title": "6A7 Space",
         "url": "https://tapthe6a7.space/dashboard?app=desktop",
         "width": 1200,
         "height": 800,
@@ -35,7 +35,7 @@
       "icons/icon.ico"
     ],
     "category": "Education",
-    "shortDescription": "Ứng dụng lớp 6A7 – THCS Vân Đồn",
+    "shortDescription": "6A7 Space – ứng dụng lớp 6A7, THCS Vân Đồn",
     "longDescription": "Chat, gọi video, kỷ niệm và bảng điều khiển của lớp 6A7 – THCS Vân Đồn, Quận 4.",
     "copyright": "Lớp 6A7 – THCS Vân Đồn",
     "windows": {

@@ -10,7 +10,7 @@
     "start": "node server.js",
     "migrate:mongo": "node scripts/migrate-sqlite-to-mongo.js",
     "migrate:supabase": "node scripts/migrate-mongo-to-supabase.js",
-    "test": "node --test tests/security.test.cjs",
+    "test": "node --test tests/security.test.cjs tests/inactive.test.cjs",
     "backup": "node scripts/backup-supabase.cjs",
     "restore": "node scripts/restore-supabase.cjs"
   },

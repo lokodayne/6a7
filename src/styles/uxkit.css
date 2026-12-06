@@ -521,3 +521,17 @@ html[data-theme="dark"] .u432-doc .fd { fill: var(--ux-line-2); }
 .u406-row.is-merge + .u406-ck path { stroke-dashoffset: 0; }
 .u406-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (max-width: 340px) { .u406-row { grid-template-columns: repeat(6, 38px); gap: 6px; } .u406-b { width: 38px; height: 50px; } }
+
+/* Admin: site notices + inactivity list */
+.an-row { position: relative; display: grid; gap: 6px; padding: 10px; border: 1px solid var(--line, rgba(128,128,128,.25)); border-radius: 12px; }
+.an-row .ui-input { width: 100%; box-sizing: border-box; }
+.an-x { position: absolute; top: 6px; right: 8px; border: 0; background: transparent; color: inherit; cursor: pointer; opacity: .6; font-size: .9rem; }
+.an-x:hover { opacity: 1; }
+.an-actions, .an-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.an-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.an-list li { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: start; padding: 10px; border: 1px solid var(--line, rgba(128,128,128,.25)); border-radius: 12px; }
+.an-list.is-plain li { grid-template-columns: 1fr auto; align-items: center; }
+.an-list p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .9rem; opacity: .85; }
+.an-list small { opacity: .65; }
+.an-left { font-weight: 700; font-size: .85rem; }
+.an-left.is-hot { color: #d33; }

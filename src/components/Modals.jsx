@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { announceNewAccount } from "./NoticeGate";
 import { useI18n } from "../context/I18nContext";
 import { useToast } from "../context/ToastContext";
 import {
@@ -212,6 +213,7 @@ export function AuthModal({ open, initialMode, onClose, onAuthSuccess }) {
               { type: "success", duration: mode === "register" ? 9000 : undefined }
             );
             onAuthSuccess(data.user, data.token);
+            if (mode === "register") announceNewAccount({ contact: data.contact });
             onClose();
           }}
         />

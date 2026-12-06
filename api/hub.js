@@ -7,6 +7,8 @@ const push = require("../lib/push");
 const extras = require("../lib/extras");
 const chatx = require("../lib/chatx");
 const adminx = require("../lib/adminx");
+const notices = require("../lib/notices");
+const inactive = require("../lib/inactive");
 const authx = require("../lib/authx");
 
 /* Keep work alive after the response on Vercel (waitUntil); plain promise locally. */
@@ -231,7 +233,7 @@ async function handler(req, res) {
     }
 
     /* ---------- New accounts must verify their email before posting anything ---------- */
-    if (currentUser && method !== "GET" && !/^\/api\/(auth|account|presence|push|chat\/(typing|sync)|bootstrap|app)(\/|$)/.test(pathname)) {
+    if (currentUser && method !== "GET" && !/^\/api\/(auth|account|presence|push|notices|chat\/(typing|sync)|bootstrap|app)(\/|$)/.test(pathname)) {
       if (await authx.needsVerification(repo, currentUser)) {
         return sendJson(res, 403, { error: "Xác minh email trước để dùng tính năng này. Kiểm tra hộp thư (cả mục Spam) hoặc gửi lại email trong Cài đặt → Bảo mật.", needVerify: true });
       }
@@ -262,6 +264,18 @@ async function handler(req, res) {
     if (currentUser && Date.now() - (Number(currentUser.last_seen) || 0) > 25000) {
       currentUser.last_seen = Date.now();
       Promise.resolve().then(() => repo.touchUser(currentUser.id)).catch(() => {});
+    }
+
+    /* Accounts nobody opened for 90 days are deleted: checked now and then, off the response path */
+    if (Date.now() - (globalThis.__6a7LastSweep || 0) > 3600000) {
+      globalThis.__6a7LastSweep = Date.now();
+      background(() => inactive.maybeSweep({ repo, background }).catch((e) => console.error("[inactive]", e && e.message)));
+    }
+
+    /* ---------- Site notices (popup on entering the web) ---------- */
+    if (pathname === "/api/notices" || pathname === "/api/notices/seen") {
+      const handled = await notices.handlePublic({ req, res, pathname, method, repo, currentUser, readJsonBody, sendJson, parsedUrl });
+      if (handled) return;
     }
 
     /* ---------- Looks, Google/Zalo sign-in, AI game maker ---------- */

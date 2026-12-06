@@ -1,0 +1,49 @@
+/* Cozy "island" look for buttons and the notice card.
+   Colours, pill buttons with a pressed-down shadow and the cream paper card are adapted from
+   animal-island-ui — MIT License, Copyright (c) guokaigdg — https://github.com/guokaigdg/animal-island-ui
+   Everything here is prefixed .ai- so nothing else on the site changes. */
+
+.ai-btn {
+  --ai-face: #ffcc00;
+  --ai-edge: #c99a00;
+  --ai-ink: #6b4f22;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 36px; padding: 0 16px; border: 0; border-radius: 999px;
+  background: var(--ai-face); color: var(--ai-ink) !important;
+  font-family: inherit; font-weight: 700; font-size: 0.86rem; line-height: 1; letter-spacing: 0.01em; white-space: nowrap; cursor: pointer;
+  box-shadow: 0 4px 0 0 var(--ai-edge);
+  transition: transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 140ms, filter 140ms, opacity 140ms;
+}
+.ai-btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 5px 0 0 var(--ai-edge); }
+.ai-btn:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 0 var(--ai-edge); }
+.ai-btn:focus-visible { outline: 2px solid #2f6fed; outline-offset: 2px; }
+.ai-btn:disabled { opacity: 0.5; cursor: not-allowed; box-shadow: 0 2px 0 0 var(--ai-edge); }
+.ai-btn.is-sm { min-height: 30px; padding: 0 12px; font-size: 0.78rem; box-shadow: 0 3px 0 0 var(--ai-edge); }
+.ai-btn.is-block { display: flex; width: 100%; margin-top: 8px; }
+.ai-btn.is-ghost { --ai-face: transparent; --ai-edge: transparent; background: rgba(114, 93, 66, 0.1); color: inherit !important; box-shadow: none; border: 1.5px solid rgba(114, 93, 66, 0.28); }
+.ai-btn.is-ghost:hover:not(:disabled) { background: rgba(114, 93, 66, 0.18); box-shadow: none; }
+.ai-btn.is-ghost:active:not(:disabled) { transform: translateY(1px); box-shadow: none; }
+.ai-btn.is-big { min-height: 46px; padding: 0 28px; font-size: 1rem; box-shadow: 0 5px 0 0 var(--ai-edge); }
+
+/* notice card: cream paper, soft brown text */
+.ai-overlay { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; padding: 16px; background: rgba(40, 30, 14, 0.5); animation: ai-fade 0.25s ease; }
+.ai-card {
+  position: relative; width: min(460px, 100%); max-height: calc(100vh - 48px); display: flex; flex-direction: column;
+  padding: 26px 26px 20px; border-radius: 22px; background: rgb(247, 243, 223); color: rgb(128, 115, 89);
+  box-shadow: 0 18px 50px -12px rgba(0, 0, 0, 0.4); animation: ai-zoom 0.3s ease;
+}
+.ai-card-head { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; }
+.ai-card-icon { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: rgb(255, 204, 0); font-size: 1.25rem; }
+.ai-card-title { margin: 0; font-size: 1.3rem; font-weight: 800; line-height: 1.2; color: rgb(114, 93, 66); }
+.ai-card-body { overflow-y: auto; padding: 2px 2px 14px; font-size: 0.98rem; font-weight: 600; line-height: 1.6; color: #8a7b66; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-card-body ul { margin: 6px 0 0; padding-left: 20px; }
+.ai-card-body li { margin: 4px 0; white-space: normal; }
+.ai-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ai-card-count { font-size: 0.8rem; font-weight: 700; color: rgba(114, 93, 66, 0.7); }
+html[data-theme="dark"] .ai-card { background: rgb(52, 46, 34); color: #d9cfb8; }
+html[data-theme="dark"] .ai-card-title { color: #f3e7c8; }
+html[data-theme="dark"] .ai-card-body { color: #cbbfa6; }
+html[data-theme="dark"] .ai-card-count { color: rgba(243, 231, 200, 0.7); }
+@keyframes ai-fade { from { opacity: 0; } }
+@keyframes ai-zoom { from { opacity: 0; transform: scale(0.92); } }
+@media (prefers-reduced-motion: reduce) { .ai-overlay, .ai-card { animation: none; } .ai-btn { transition: none; } }

@@ -1,0 +1,85 @@
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { apiRequest, getStoredToken } from "../lib/api";
+import { INACTIVE_DELETE_DAYS } from "../lib/lastSeen";
+import "../styles/island.css";
+
+/* Popups that open when someone arrives:
+   1. a short "lưu ý" card right after they create an account (window event "6a7:welcome"),
+   2. the notices an admin posted: one at a time, OK dismisses it for good.
+   Dismissed notice ids are kept in the browser, and on the server for signed-in people. */
+
+const KEY = "6a7_notices_seen";
+const readSeen = () => { try { return JSON.parse(localStorage.getItem(KEY) || "[]").filter((x) => typeof x === "string").slice(-300); } catch { return []; } };
+const writeSeen = (ids) => { try { localStorage.setItem(KEY, JSON.stringify(ids.slice(-300))); } catch {} };
+
+export const announceNewAccount = (info = {}) => window.dispatchEvent(new CustomEvent("6a7:welcome", { detail: info }));
+
+function Card({ icon, title, children, count, onOk, okLabel = "OK" }) {
+  const ok = useRef(null);
+  useEffect(() => { ok.current?.focus(); }, [title]);
+  return (
+    <div className="ai-overlay" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="ai-card">
+        <div className="ai-card-head"><span className="ai-card-icon" aria-hidden="true">{icon}</span><h2 className="ai-card-title">{title}</h2></div>
+        <div className="ai-card-body">{children}</div>
+        <div className="ai-card-foot"><span className="ai-card-count">{count}</span><button ref={ok} type="button" className="ai-btn is-big" onClick={onOk}>{okLabel}</button></div>
+      </div>
+    </div>
+  );
+}
+
+export default function NoticeGate({ user }) {
+  const [queue, setQueue] = useState([]);
+  const [welcome, setWelcome] = useState(null);
+  const [total, setTotal] = useState(0);
+  const fetched = useRef("");
+
+  useEffect(() => {
+    const on = (e) => setWelcome(e.detail || {});
+    window.addEventListener("6a7:welcome", on);
+    return () => window.removeEventListener("6a7:welcome", on);
+  }, []);
+
+  /* load once per identity (guest, or each signed-in account) */
+  const who = user ? user.id : "guest";
+  useEffect(() => {
+    if (fetched.current === who) return;
+    fetched.current = who;
+    const seen = readSeen();
+    apiRequest(`/api/notices?seen=${encodeURIComponent(seen.join(","))}`)
+      .then((r) => {
+        const items = (r.items || []).filter((n) => !readSeen().includes(n.id));
+        setQueue(items);
+        setTotal(items.length);
+      })
+      .catch(() => {});
+  }, [who]);
+
+  const dismiss = useCallback((n) => {
+    writeSeen([...readSeen(), n.id]);
+    setQueue((q) => q.filter((x) => x.id !== n.id));
+    if (getStoredToken()) apiRequest("/api/notices/seen", { method: "POST", body: { ids: [n.id] } }).catch(() => {});
+  }, []);
+
+  if (welcome) {
+    return (
+      <Card icon="🎉" title="Tạo tài khoản xong rồi! Lưu ý nhé" onOk={() => setWelcome(null)} okLabel="Đã hiểu">
+        <ul>
+          <li>Ghi nhớ <b>tên đăng nhập và mật khẩu</b>. Đừng chia sẻ mật khẩu cho ai.</li>
+          {welcome.contact === "none"
+            ? <li>Bạn chưa thêm email, nên <b>chưa thể lấy lại mật khẩu</b> nếu quên. Thêm email trong Cài đặt → Bảo mật.</li>
+            : <li>Nhập mã 6 số trong email để mở chat và đăng bài. Không thấy thư thì kiểm tra <b>Thư rác (Spam)</b>.</li>}
+          <li>Bật <b>xác minh 2 bước</b> trong Cài đặt → Bảo mật để tài khoản an toàn hơn.</li>
+          <li>Tài khoản không truy cập quá <b>{INACTIVE_DELETE_DAYS} ngày</b> sẽ bị xóa tự động (có email báo trước). Cứ vào web là được tính lại từ đầu.</li>
+        </ul>
+      </Card>
+    );
+  }
+  const n = queue[0];
+  if (!n) return null;
+  return (
+    <Card icon="📢" title={n.title || "Thông báo"} count={total > 1 ? `${total - queue.length + 1} / ${total}` : ""} onOk={() => dismiss(n)}>
+      {n.body}
+    </Card>
+  );
+}

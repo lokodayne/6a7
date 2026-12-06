@@ -1,0 +1,55 @@
+/* ==========================================================================
+   Island layer: the shape language of animal-island-ui (MIT, github.com/guokaigdg/animal-island-ui)
+   - pill buttons with a "game button" 3D edge, big-radius soft cards, 3D-edge inputs
+   plus the unslop-anything rules for "AI looking" UI (github.com/erkamyaman/unslop-anything):
+   - no gradient buttons, no glow shadows, no blur-glass cards, no cards that grow on hover
+   and the flat solid-color, rounded-block approach of the screenbench style packs (pastelblock / sunny).
+   The colour palette of the site stays; this file changes the shapes and depth only.
+   Loaded last on purpose so it wins over v2.css.
+   ========================================================================== */
+
+:root {
+  --isl-edge: color-mix(in srgb, var(--accent) 62%, #000);
+  --isl-edge-soft: color-mix(in srgb, var(--ink) 16%, transparent);
+  --isl-r: 22px;
+}
+html[data-theme="dark"] { --isl-edge: color-mix(in srgb, var(--accent) 45%, #000); --isl-edge-soft: rgba(0, 0, 0, 0.45); }
+
+/* ---- buttons ---- */
+.ui-btn { border-radius: 999px; font-weight: 700; letter-spacing: 0.01em; transition: transform 140ms var(--ease), box-shadow 140ms var(--ease), background-color 200ms, color 200ms; }
+.ui-btn.is-primary {
+  background: var(--accent);
+  box-shadow: 0 4px 0 0 var(--isl-edge);
+  margin-bottom: 4px;
+}
+.ui-btn.is-primary::after { display: none; }
+.ui-btn.is-primary:hover { transform: translateY(-1px); box-shadow: 0 5px 0 0 var(--isl-edge); }
+.ui-btn.is-primary:active { transform: translateY(3px); box-shadow: 0 1px 0 0 var(--isl-edge); }
+.ui-btn.is-secondary { box-shadow: 0 3px 0 0 var(--isl-edge-soft), inset 0 0 0 1.5px var(--line-2); margin-bottom: 3px; }
+.ui-btn.is-secondary:hover { transform: translateY(-1px); box-shadow: 0 4px 0 0 var(--isl-edge-soft), inset 0 0 0 1.5px var(--line-2); }
+.ui-btn.is-secondary:active { transform: translateY(2px); box-shadow: 0 1px 0 0 var(--isl-edge-soft), inset 0 0 0 1.5px var(--line-2); }
+.ui-btn.is-danger { box-shadow: 0 4px 0 0 color-mix(in srgb, var(--danger) 60%, #000); margin-bottom: 4px; }
+.ui-btn.is-danger:active { transform: translateY(3px); box-shadow: 0 1px 0 0 color-mix(in srgb, var(--danger) 60%, #000); }
+.ui-btn.is-ghost, .ui-btn.is-soft { box-shadow: none; }
+.ui-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.ui-btn:disabled { box-shadow: none; transform: none; }
+
+/* ---- chips ---- */
+.ui-chip { font-weight: 700; transition: background-color 200ms, color 200ms, box-shadow 200ms; box-shadow: inset 0 0 0 1.5px var(--line-2); }
+.ui-chip.is-active { box-shadow: 0 3px 0 0 var(--isl-edge); background: var(--accent); color: var(--on-accent); }
+
+/* ---- cards: big radius, solid, no blur ---- */
+.ui-card { border-radius: var(--isl-r); box-shadow: 0 3px 0 0 var(--isl-edge-soft), inset 0 0 0 1.5px var(--line); }
+.ui-card.is-glass { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--surface); box-shadow: 0 3px 0 0 var(--isl-edge-soft), inset 0 0 0 1.5px var(--line); }
+.ui-card.is-hover { transition: transform 200ms var(--ease), box-shadow 200ms var(--ease); }
+.ui-card.is-hover:hover { transform: translateY(-2px); box-shadow: 0 5px 0 0 var(--isl-edge-soft), inset 0 0 0 1.5px var(--line-2); }
+
+/* ---- inputs: soft inner edge, pill-ish ---- */
+.ui-input { border-radius: 16px; border: 0; box-shadow: inset 0 0 0 1.5px var(--line-2), inset 0 -3px 0 0 var(--isl-edge-soft); }
+.ui-input:hover { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 45%, var(--line-2)), inset 0 -3px 0 0 var(--isl-edge-soft); }
+.ui-input:focus { box-shadow: inset 0 0 0 2px var(--accent), inset 0 -3px 0 0 color-mix(in srgb, var(--accent) 40%, transparent), 0 0 0 4px var(--accent-soft); }
+textarea.ui-input { border-radius: 18px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-btn, .ui-btn:hover, .ui-btn:active, .ui-card.is-hover:hover { transform: none !important; }
+}

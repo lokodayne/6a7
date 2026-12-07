@@ -405,11 +405,11 @@ export default function PortfolioView({
             ) : (
               <div className="eco-card" data-reveal="" style={{ textAlign: "center", maxWidth: 620, margin: "0 auto" }}>
                 <h4>Chưa có dự án nào được xuất bản</h4>
-                <p>Đăng nhập vào Dashboard 6A7 để vẽ tranh, lập trình web hoặc xuất bản trò chơi HTML đầu tiên của lớp.</p>
+                <p>Đăng nhập vào Dashboard 6A7 để xuất bản trang web HTML đầu tiên của lớp.</p>
                 <button
                   type="button"
                   className="eco-btn is-primary"
-                  onClick={() => (user ? onOpenDashboard("projects") : onOpenAuth("login"))}
+                  onClick={() => (user ? onOpenDashboard("submissions") : onOpenAuth("login"))}
                 >
                   <Icon name="upload" size={15} />
                   <span>Đăng dự án đầu tiên</span>

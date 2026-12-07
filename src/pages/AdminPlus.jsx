@@ -271,11 +271,12 @@ function Shop() {
         <h3>💵 Giá & phương thức</h3>
         <Field label="Giá 1 boost (VNĐ)"><input type="number" step={500} value={s.price} onChange={(e) => setShop("price", e.target.value)} /></Field>
         <Field label="Số coin đổi 1 boost"><input type="number" value={s.coinsPerBoost} onChange={(e) => setShop("coinsPerBoost", e.target.value)} /></Field>
+        <Field label="Lượt làm lại nhiệm vụ mỗi ngày (0–20)"><input type="number" min={0} max={20} value={s.reloads} onChange={(e) => setShop("reloads", e.target.value)} /></Field>
         <label className="ap-check"><input type="checkbox" checked={s.qrOn} onChange={(e) => setShop("qrOn", e.target.checked)} /> Nhận ZaloPay QR</label>
         <label className="ap-check"><input type="checkbox" checked={s.cashOn} onChange={(e) => setShop("cashOn", e.target.checked)} /> Nhận tiền mặt</label>
         <label className="ap-check"><input type="checkbox" checked={s.closed} onChange={(e) => setShop("closed", e.target.checked)} /> Tạm đóng cửa hàng</label>
         <Field label="Lời nhắn khi đóng"><input maxLength={160} value={s.closedNote} onChange={(e) => setShop("closedNote", e.target.value)} /></Field>
-        <Button loading={busy === "save-shop"} onClick={() => act("save-shop", "shop", { ...s, price: Number(s.price), coinsPerBoost: Number(s.coinsPerBoost) }, "Đã lưu cửa hàng.")}>Lưu cửa hàng</Button>
+        <Button loading={busy === "save-shop"} onClick={() => act("save-shop", "shop", { ...s, price: Number(s.price), coinsPerBoost: Number(s.coinsPerBoost), reloads: Number(s.reloads) }, "Đã lưu cửa hàng.")}>Lưu cửa hàng</Button>
       </div>
       <div className="ap-card">
         <h3>🎯 Nhiệm vụ & phần thưởng</h3>

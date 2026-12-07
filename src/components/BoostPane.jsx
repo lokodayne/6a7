@@ -68,6 +68,14 @@ export default function BoostPane({ user }) {
       load();
     } catch (e) { showToast(e.message, { type: "error" }); } finally { setBusy(""); }
   };
+  const reload = async () => {
+    setBusy("reload");
+    try {
+      const r = await apiRequest("/api/coins/reload", { method: "POST" });
+      showToast(`🔁 Đã làm mới nhiệm vụ. Còn ${r.left} lượt hôm nay.`, { type: "success" });
+      load();
+    } catch (e) { showToast(e.message, { type: "error" }); } finally { setBusy(""); }
+  };
   const claimGift = async (e) => {
     e.preventDefault();
     if (!giftcode.trim()) return;
@@ -180,6 +188,12 @@ export default function BoostPane({ user }) {
             </li>
           ))}
         </ul>
+
+        {coins.reload?.allDone && (
+          <button type="button" className="ai-btn is-block bp-reload" disabled={!coins.reload.left || busy === "reload"} onClick={reload}>
+            {coins.reload.left ? `🔁 Làm lại nhiệm vụ (còn ${coins.reload.left}/${coins.reload.max} lượt hôm nay)` : "✅ Đã hết lượt làm lại hôm nay"}
+          </button>
+        )}
 
         <div className="bp-redeem">
           <button type="button" className="ai-btn" disabled={coins.balance < coins.coinsPerBoost || busy === "redeem"} onClick={() => redeem(1)}>

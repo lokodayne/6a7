@@ -50,9 +50,9 @@ export function PublicBoostModal({ open, onClose, info, user, onOpenAuth }) {
       <div className="sb-boost-modal">
         <div className="sb-bm-hero">
           <div className="sb-bm-top">
-            <span className="sb-bm-orb" aria-hidden="true">{sv.level >= 5 ? "👑" : "⚡"}</span>
+            <span className="sb-bm-orb" aria-hidden="true">{sv.count >= 20 ? "👑" : "⚡"}</span>
             <div>
-              <strong>{sv.count} Boost · Cấp {sv.level}/{perks.length || 5}</strong>
+              <strong>{sv.count} Boost · Cấp {sv.level}/{perks.length || 10}</strong>
               <small>1 Boost = {vnd(info?.price || 5000)} (ZaloPay QR / Tiền mặt) · hoặc {info?.coinsPerBoost || 100} 🪙 Coin miễn phí</small>
             </div>
           </div>
@@ -197,14 +197,14 @@ export function DynamicStatusIsland({ user, onOpenAuth }) {
       <div className={`sb-island${open ? " is-open" : ""}`} ref={wrapRef}>
         <button
           type="button"
-          className={`sb-island-pill${pendingAdmin > 0 ? " has-alert" : ""}${sv.level >= 5 ? " is-gold" : ""}`}
+          className={`sb-island-pill${pendingAdmin > 0 ? " has-alert" : ""}${sv.count >= 20 ? " is-gold" : ""}`}
           aria-expanded={open}
           aria-label={L("Mở bảng trạng thái Server Boost & Coin", "Open Server Boost & Coin Island")}
           onClick={() => setOpen((v) => !v)}
         >
           <span className="sb-dot" aria-hidden="true" />
           <span className="sb-seg">
-            {sv.level >= 5 ? "👑" : "⚡"} <b>{sv.count}</b> <small>Boost · Lv.{sv.level}</small>
+            {sv.count >= 20 ? "👑" : "⚡"} <b>{sv.count}</b> <small>Boost · Lv.{sv.level}</small>
           </span>
           {me && (
             <span className="sb-seg is-coin">
@@ -225,7 +225,7 @@ export function DynamicStatusIsland({ user, onOpenAuth }) {
           <div className="sb-island-panel" role="dialog" aria-label="Dynamic Island 6A7">
             <div className="sb-ip-head">
               <div>
-                <strong>{sv.level >= 5 ? "👑" : "⚡"} Server Boost 6A7 · Cấp {sv.level}/5</strong>
+                <strong>{sv.count >= 20 ? "👑" : "⚡"} Server Boost 6A7 · Cấp {sv.level}/10</strong>
                 <small>{sv.next ? `Còn ${sv.next.at - sv.count} boost mở “${sv.next.title}”` : "Đã mở khóa tất cả đặc quyền!"}</small>
               </div>
               <button type="button" className="sb-ip-x" onClick={() => setOpen(false)} aria-label="Đóng">✕</button>

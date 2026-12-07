@@ -223,3 +223,52 @@ test("shop settings change the price and can close the shop; the order code is k
   r = await plus("POST", "logout-all", {}, { isRoot: false });
   assert.equal(r.status, 403);
 });
+
+test("profile looks cost coins unless the person is staff or has boosted", async () => {
+  const lookshop = require(path.join(ROOT, "lib/lookshop.js"));
+  const eve = await mkUser("eve");
+  const wear = (user, body) => lookshop.missing(repo, user, {}, body, body);
+  assert.deepEqual(await wear(eve, { deco: "crown", theme: "city-dusk" }), ["deco:crown", "theme:city"]);
+  assert.deepEqual(await wear(eve, {}), [], "taking things off is free");
+  assert.deepEqual(await wear(adm, { deco: "crown" }), [], "staff have everything");
+  assert.deepEqual(await wear({ ...eve, role: "teacher", extra_role: "manager" }, { deco: "crown" }), []);
+
+  let r = await lookshop.buy(repo, eve, ["deco:crown"]);
+  assert.equal(r.status, 400, "no coins yet");
+  await boost.grantCoins(repo, eve.id, 50, "test");
+  r = await lookshop.buy(repo, eve, ["deco:crown", "bogus:x"]);
+  assert.equal(r.status, 200);
+  assert.equal(r.balance, 10);
+  assert.deepEqual(await wear(eve, { deco: "crown" }), []);
+  assert.deepEqual(await wear(eve, { frame: "gold" }), ["frame:gold"]);
+
+  await boost.addBoosts(repo, eve.id, 1);
+  assert.deepEqual(await wear(eve, { frame: "gold", avatarData: "x" }), [], "one boost unlocks all");
+});
+
+test("finished missions can be restarted a limited number of times a day; up to 1000 boosts per order", async () => {
+  const kim = await mkUser("kim");
+  const coins = async () => (await call(boost.handlePublic, "GET", "/api/coins", null, kim)).json;
+  let r = await call(boost.handlePublic, "POST", "/api/coins/reload", {}, kim);
+  assert.equal(r.status, 400, "not finished yet");
+  let rounds = 0;
+  for (;;) {
+    /* mark everything claimed */
+    const today = (await repo.docGet("coinprog", kim.id)) || {};
+    const state = await coins();
+    const prog = await repo.docGet("coinprog", kim.id);
+    await repo.docPut("coinprog", kim.id, { ...today, ...prog, claimed: Object.fromEntries(state.missions.map((m) => [m.id, true])) });
+    r = await call(boost.handlePublic, "POST", "/api/coins/reload", {}, kim);
+    if (r.status !== 200) break;
+    rounds += 1;
+    assert.ok(rounds < 10);
+    assert.equal((await coins()).missions.some((m) => m.claimed), false);
+  }
+  assert.equal(r.status, 429);
+  assert.ok(rounds >= 3 && rounds <= 4);
+
+  r = await call(boost.handlePublic, "POST", "/api/boost/request", { method: "cash", boosts: 1000 }, kim);
+  assert.equal(r.status, 201);
+  r = await call(boost.handlePublic, "POST", "/api/boost/request", { method: "cash", boosts: 1001 }, kim);
+  assert.equal(r.status, 400);
+});

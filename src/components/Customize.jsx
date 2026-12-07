@@ -115,6 +115,21 @@ function Picker({ items, value, onPick, render, cls = "", noneLabel = "Không" }
   );
 }
 
+/* what the save would newly put on (mirrors lib/lookshop.js on the server) */
+function neededItems(saved, draft, hasAvatar, hasBanner) {
+  const key = (field, v) => `${field}:${field === "theme" ? String(v).split("-")[0] : v}`;
+  const need = [];
+  for (const f of ["deco", "frame", "nameFont", "nameColor", "theme"]) {
+    if (draft[f] && draft[f] !== "none" && key(f, draft[f]) !== (saved[f] ? key(f, saved[f]) : "")) need.push(key(f, draft[f]));
+  }
+  if (draft.banner && !["none", "image"].includes(draft.banner) && draft.banner !== saved.banner) need.push(key("banner", draft.banner));
+  if (["c1", "c2"].some((k) => draft[k] && draft[k] !== saved[k])) need.push("colors");
+  if (draft.nameColor === "custom" && draft.nameHex && draft.nameHex !== saved.nameHex) need.push("nameColor:custom");
+  if (hasAvatar) need.push("avatar");
+  if (hasBanner) need.push("bannerImage");
+  return [...new Set(need)];
+}
+
 const TABS = [
   { id: "avatar", label: "Ảnh đại diện", icon: "🖼️" },
   { id: "deco", label: "Trang trí avatar", icon: "✨" },
@@ -126,7 +141,7 @@ const TABS = [
   { id: "links", label: "Liên kết", icon: "🔗" }
 ];
 
-export default function Customize({ user, onToast, onPreviewTheme }) {
+export default function Customize({ user, onToast, onPreviewTheme, onBoost }) {
   const saved = useLook(user.id);
   const [draft, setDraft] = useState(saved);
   const [tab, setTab] = useState("avatar");
@@ -134,12 +149,14 @@ export default function Customize({ user, onToast, onPreviewTheme }) {
   const [pendingBanner, setPendingBanner] = useState(undefined);
   const [saving, setSaving] = useState(false);
   const [meta, setMeta] = useState({ links: {}, providers: {} });
+  const [shop, setShop] = useState(null);
   const avatarInput = useRef(null);
   const bannerInput = useRef(null);
 
   useEffect(() => {
     apiRequest("/api/looks/me").then((r) => {
       setMeta({ links: r.links || {}, providers: r.providers || {} });
+      setShop(r.shop || null);
       if (r.look) {
         setMyLook(user.id, r.look);
         setDraft(r.look);
@@ -185,9 +202,17 @@ export default function Customize({ user, onToast, onPreviewTheme }) {
     }
   };
 
+  const locked = !shop || shop.full ? [] : neededItems(saved, draft, Boolean(pendingAvatar), Boolean(pendingBanner)).filter((k) => !shop.owned.includes(k));
+  const cost = locked.reduce((s, k) => s + (shop?.prices[k.split(":")[0]] || 0), 0);
+  const short = locked.length > 0 && cost > shop.balance;
+
   const save = async () => {
     setSaving(true);
     try {
+      if (locked.length) {
+        const r = await apiRequest("/api/looks/buy", { method: "POST", body: { items: locked } });
+        setShop((s) => ({ ...s, balance: r.balance, owned: [...s.owned, ...r.bought] }));
+      }
       const body = {};
       for (const k of ["frame", "deco", "nameFont", "nameColor", "theme"]) body[k] = draft[k] || "none";
       for (const k of ["c1", "c2", "nameHex"]) body[k] = draft[k] || "";
@@ -236,14 +261,23 @@ export default function Customize({ user, onToast, onPreviewTheme }) {
             {user.bio && <p className="lk-card-bio">{user.bio}</p>}
           </ProfileCard>
           <div className="cz-actions">
-            <button type="button" className="cz-save" disabled={!dirty || saving} onClick={save}>
-              {saving ? "Đang lưu…" : dirty ? "Lưu thay đổi" : "Đã lưu ✓"}
+            <button type="button" className="cz-save" disabled={!dirty || saving || short} onClick={save}>
+              {saving ? "Đang lưu…" : !dirty ? "Đã lưu ✓" : short ? `Thiếu coin (${shop.balance}/${cost})` : locked.length ? `🪙 Mua & lưu · ${cost} coin` : "Lưu thay đổi"}
             </button>
             {dirty && <button type="button" className="cz-reset" onClick={reset}>Hoàn tác</button>}
           </div>
         </aside>
 
         <section className="cz-panel">
+          {shop && (shop.full ? (
+            <p className="cz-lock is-open">🔓 {shop.full === "staff" ? "Vai trò của bạn được dùng toàn bộ tùy chỉnh." : "Bạn đã boost server: toàn bộ tùy chỉnh đã mở."}</p>
+          ) : (
+            <div className="cz-lock">
+              <p>🔒 Tùy chỉnh không còn miễn phí. Bạn có <b>{shop.balance} coin</b>. Chọn mẫu để xem thử, bấm mua khi ưng ý.</p>
+              <small>Ảnh đại diện {shop.prices.avatar} · Trang trí {shop.prices.deco} · Khung {shop.prices.frame} · Phông/màu tên {shop.prices.nameFont} · Banner {shop.prices.banner} · Ảnh banner {shop.prices.bannerImage} · Màu hồ sơ {shop.prices.colors} · Giao diện {shop.prices.theme} (coin). Gỡ món đang dùng thì miễn phí.</small>
+              <button type="button" className="cz-btn is-primary" onClick={() => onBoost?.()}>⚡ Boost server 1 lần để mở tất cả</button>
+            </div>
+          ))}
           <div className="cz-tabs" role="tablist">
             {TABS.map((t) => (
               <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={`cz-tab${tab === t.id ? " is-on" : ""}`} onClick={() => setTab(t.id)}>

@@ -9,18 +9,14 @@ import { useLook } from "../app/looks";
 import { LookAvatar, LookName } from "../ui/cosmetics";
 import { ThemeCanvas, themeTone } from "./DashTheme";
 
-const ProjectsHub = lazy(() => import("./ProjectsHub"));
-const EducationHub = lazy(() => import("./EducationHub"));
 const Customize = lazy(() => import("./Customize"));
 const BoostPane = lazy(() => import("./BoostPane"));
 
 const NAV_ITEMS = [
   { id: "overview", icon: "grid", label: "Bảng điều khiển" },
   { id: "chat", icon: "chat", label: "Chat Fullscreen" },
-  { id: "projects", icon: "folder", label: "Dự án & Vẽ tranh" },
   { id: "customize", icon: "palette", label: "Tùy chỉnh hồ sơ ✨" },
   { id: "boost", icon: "sparkles", label: "Boost & Coin ⚡" },
-  { id: "education", icon: "gradCap", label: "Giáo viên & Học sinh" },
   { id: "submissions", icon: "code", label: "Xuất bản HTML" },
   { id: "profile", icon: "user", label: "Hồ sơ cá nhân" }
 ];
@@ -31,12 +27,9 @@ export default function MemberDashboard({
   onSelectTab,
   members,
   submissions,
-  projects,
-  classroomItems,
   onRefresh,
   onNavigate,
   onOpenProfile,
-  onOpenProject,
   onOpenAuth,
   onUserUpdated,
   onLogout,
@@ -221,9 +214,9 @@ export default function MemberDashboard({
                     <p>{t("dash_welcome_sub")}</p>
                   </div>
                   <div className="dash-welcome-actions">
-                    <button type="button" className="btn-3d" onClick={() => onSelectTab("projects")}>
-                      <Icon name="palette" size={15} />
-                      <span>Đăng Dự Án &amp; Vẽ Tranh</span>
+                    <button type="button" className="btn-3d" onClick={() => onSelectTab("boost")}>
+                      <Icon name="sparkles" size={15} />
+                      <span>Boost server</span>
                     </button>
                     <button type="button" className="btn-ghost" onClick={() => onNavigate("/chat")}>
                       <Icon name="chat" size={15} />
@@ -236,10 +229,6 @@ export default function MemberDashboard({
                   <article className="glass-card dash-stat-tile">
                     <span>{t("dash_stat_members")}</span>
                     <strong>{members.length}</strong>
-                  </article>
-                  <article className="glass-card dash-stat-tile">
-                    <span>Dự án cộng đồng</span>
-                    <strong>{projects.length}</strong>
                   </article>
                   <article className="glass-card dash-stat-tile">
                     <span>{t("dash_stat_my_subs")}</span>
@@ -256,7 +245,7 @@ export default function MemberDashboard({
                   <button type="button" className="glass-card dash-qa-card is-hot" onClick={() => onSelectTab("customize")}>
                     <Icon name="palette" size={20} />
                     <strong>Tùy chỉnh hồ sơ ✨</strong>
-                    <p>Đổi avatar, trang trí avatar, khung hồ sơ, màu & phông tên, banner động và giao diện dashboard</p>
+                    <p>Mua từng món bằng coin, hoặc boost server 1 lần để mở toàn bộ</p>
                   </button>
                   <button type="button" className="glass-card dash-qa-card is-hot" onClick={() => onSelectTab("boost")}>
                     <Icon name="sparkles" size={20} />
@@ -273,16 +262,6 @@ export default function MemberDashboard({
                     <strong>Chat Toàn Màn Hình (/chat)</strong>
                     <p>Kết bạn bằng username, nhắn tin riêng 1-1, tạo nhóm riêng và gọi video</p>
                   </button>
-                  <button type="button" className="glass-card dash-qa-card" onClick={() => onSelectTab("projects")}>
-                    <Icon name="palette" size={20} />
-                    <strong>Dự án &amp; Bảng Vẽ Tranh</strong>
-                    <p>Vẽ tranh điện tử, Code Playground và chia sẻ dự án cho cả lớp cùng xem</p>
-                  </button>
-                  <button type="button" className="glass-card dash-qa-card" onClick={() => onSelectTab("education")}>
-                    <Icon name="gradCap" size={20} />
-                    <strong>50+ Công cụ Giáo viên &amp; Học sinh</strong>
-                    <p>Vòng quay gọi tên, điểm danh, đo ồn, Pomodoro, Flashcards, GPA, TKB</p>
-                  </button>
                   <a href="/htmltest" target="_blank" rel="noopener noreferrer" className="glass-card dash-qa-card">
                     <Icon name="external" size={20} />
                     <strong>Trang mẫu /htmltest</strong>
@@ -293,14 +272,8 @@ export default function MemberDashboard({
             )}
 
             <Suspense fallback={<div className="eco-card">Đang tải không gian làm việc...</div>}>
-              {activeTab === "projects" && (
-                <ProjectsHub user={user} projects={projects} onRefresh={onRefresh} onOpenProject={onOpenProject} />
-              )}
-              {activeTab === "education" && (
-                <EducationHub user={user} members={members} classroomItems={classroomItems} onRefresh={onRefresh} />
-              )}
               {activeTab === "boost" && <BoostPane user={user} />}
-              {activeTab === "customize" && <Customize user={user} onToast={toast} onPreviewTheme={setPreviewTheme} />}
+              {activeTab === "customize" && <Customize user={user} onToast={toast} onPreviewTheme={setPreviewTheme} onBoost={() => onSelectTab("boost")} />}
             </Suspense>
 
             {activeTab === "submissions" && (
@@ -364,14 +337,14 @@ export default function MemberDashboard({
         <button type="button" onClick={() => onNavigate("/chat")}>
           <Icon name="chat" size={18} /><span>Chat</span>
         </button>
-        <button type="button" className={activeTab === "projects" ? "is-active" : ""} onClick={() => handleNavClick("projects")}>
-          <Icon name="folder" size={18} /><span>Dự án</span>
-        </button>
         <button type="button" className={activeTab === "boost" ? "is-active" : ""} onClick={() => handleNavClick("boost")}>
           <Icon name="sparkles" size={18} /><span>Boost</span>
         </button>
         <button type="button" className={activeTab === "customize" ? "is-active" : ""} onClick={() => handleNavClick("customize")}>
           <Icon name="palette" size={18} /><span>Tùy chỉnh</span>
+        </button>
+        <button type="button" className={activeTab === "profile" ? "is-active" : ""} onClick={() => handleNavClick("profile")}>
+          <Icon name="user" size={18} /><span>Hồ sơ</span>
         </button>
       </nav>
     </>

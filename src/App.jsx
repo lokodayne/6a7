@@ -274,7 +274,7 @@ export default function App() {
   const [dashTab, setDashTab] = useState(() => {
     try {
       const t = new URLSearchParams(window.location.search).get("tab") || "overview";
-      return t === "games" ? "overview" : t;
+      return ["games", "projects", "education"].includes(t) ? "overview" : t;
     } catch {
       return "overview";
     }
@@ -282,8 +282,7 @@ export default function App() {
   useEffect(() => {
     if (route.section === "dashboard") {
       const qTab = route.query?.tab;
-      if (qTab && qTab !== "games") setDashTab(qTab);
-      else if (qTab === "games") setDashTab("overview");
+      if (qTab) setDashTab(["games", "projects", "education"].includes(qTab) ? "overview" : qTab);
     }
   }, [route.section, route.query?.tab]);
   const [user, setUser] = useState(null);

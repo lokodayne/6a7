@@ -235,3 +235,12 @@
 @media (prefers-reduced-motion: reduce) {
   .lk-frx-spin, .lk-frx-pulse, .lk-frx-shimmer, .lk-bnx, .lk-bnx .lk-bn-fx { animation: none !important; }
 }
+
+
+/* paid customisation notice */
+.cz-lock { display: grid; gap: 8px; justify-items: start; margin: 0 0 12px; padding: 12px 14px; border-radius: 14px; background: rgba(255, 190, 40, .16); border: 1.5px solid rgba(224, 160, 0, .5); }
+.cz-lock p { margin: 0; font-weight: 700; }
+.cz-lock small { opacity: .8; line-height: 1.5; }
+.cz-lock.is-open { background: rgba(22, 163, 110, .14); border-color: rgba(22, 163, 110, .45); font-weight: 700; }
+.cz-lock .cz-btn { height: auto; min-height: 40px; padding-block: 8px; white-space: normal; line-height: 1.35; }
+.lk-card .lk-card-name { color: inherit; }

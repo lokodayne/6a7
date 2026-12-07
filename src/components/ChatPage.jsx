@@ -6,6 +6,7 @@ import { useCall, useSpeaking } from "./chat/useCall";
 import ImageViewer, { openChatImage } from "./chat/ImageViewer";
 import { LookAvatar, LookName } from "../ui/cosmetics";
 import FriendsPanel from "./FriendsPanel";
+import ServerBoostCard from "./chat/ServerBoostCard";
 import { presenceLine } from "../lib/lastSeen";
 import { useLook } from "../app/looks";
 import { ThemeCanvas, themeTone } from "./DashTheme";
@@ -15,6 +16,9 @@ const QUICK_EMOJIS = ["😀", "😂", "🥹", "😍", "😎", "🥳", "👍", "�
 const REACT_EMOJIS = ["👍", "❤️", "😂", "🎉", "🔥"];
 const GROUP_GAP_MS = 5 * 60 * 1000;
 
+/* grows with server boosts; the server enforces the real limit */
+let textMax = 1500;
+const rememberLimit = (info) => { textMax = info.textLimit || 1500; };
 const attUrl = (a) => (a ? a.url || a.dataUrl || "" : "");
 /* Voice message player: shows the recorded length even when the file has no duration
    header (Chrome webm), with seek, speed and a little waveform. */
@@ -227,7 +231,7 @@ const Message = memo(function Message({ m, grouped, myId, myName, nameSet, perms
               <textarea
                 autoFocus
                 value={draft}
-                maxLength={1500}
+                maxLength={textMax}
                 rows={Math.min(6, Math.max(1, draft.split("\n").length))}
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => {
@@ -611,7 +615,7 @@ const Composer = memo(function Composer({ placeholder, onSend, onToast, onTyping
             ref={taRef}
             rows={1}
             value={text}
-            maxLength={1500}
+            maxLength={textMax}
             placeholder={placeholder}
             onChange={(e) => changeText(e.target.value, e.target.selectionStart)}
             onClick={(e) => detectMention(text, e.currentTarget.selectionStart)}
@@ -1259,6 +1263,7 @@ export default function ChatPage({
         <div className="cx-side-scroll">
           {tab === "server" ? (
             <>
+              <ServerBoostCard members={members.length} online={members.filter((m) => m.presence === "online" || m.presence === "idle" || m.presence === "dnd").length} onBoost={() => onNavigate("/dashboard?tab=boost")} onInfo={rememberLimit} />
               <p className="cx-cat">Kênh chat</p>
               {textChannels.map((ch) => (
                 <button key={ch.id} type="button" className={`cx-ch${activeChannel === ch.id ? " is-active" : ""}`} onClick={() => pickChannel(ch.id)}>

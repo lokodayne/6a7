@@ -22,7 +22,10 @@ const PACKS = [
   { n: 3, name: "Đồng hành", tag: "" },
   { n: 5, name: "Nhiệt tình", tag: "Hay chọn" },
   { n: 10, name: "Siêu cổ vũ", tag: "" },
-  { n: 20, name: "Huyền thoại", tag: "" }
+  { n: 20, name: "Hoàng gia", tag: "" },
+  { n: 50, name: "Đại gia", tag: "" },
+  { n: 100, name: "Trăm boost", tag: "" },
+  { n: 1000, name: "Huyền thoại 1000", tag: "Tối đa" }
 ];
 const STEPS = ["Chọn gói", "Phương thức", "Thanh toán", "Hoàn tất"];
 
@@ -163,8 +166,8 @@ export default function Checkout({ user, info, order, perks, onClose, onChanged 
                   <span>Số lượng khác</span>
                   <div>
                     <button type="button" onClick={() => setQty((q) => Math.max(1, q - 1))} aria-label="Giảm">−</button>
-                    <input type="number" min={1} max={40} value={qty} aria-label="Số boost" onChange={(e) => setQty(Math.min(40, Math.max(1, Math.floor(Number(e.target.value)) || 1)))} />
-                    <button type="button" onClick={() => setQty((q) => Math.min(40, q + 1))} aria-label="Tăng">＋</button>
+                    <input type="number" min={1} max={1000} value={qty} aria-label="Số boost" onChange={(e) => setQty(Math.min(1000, Math.max(1, Math.floor(Number(e.target.value)) || 1)))} />
+                    <button type="button" onClick={() => setQty((q) => Math.min(1000, q + 1))} aria-label="Tăng">＋</button>
                   </div>
                 </div>
                 {unlocks.length > 0 && (

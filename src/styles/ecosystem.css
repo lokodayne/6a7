@@ -1,7 +1,6 @@
 /* ==========================================================================
    6A7 Ecosystem Styles:
    - Lag-Free Performance Mode (.perf-lite)
-   - Anti-DevTools Shield Overlay
    - Donate QR Card & Public Projects Showcase
    - Dedicated Fullscreen /chat Page (Friends, DMs, Private Groups)
    - Mobile Bottom Navigation for Dashboard
@@ -22,38 +21,6 @@ body.perf-lite .scroll-cue-line {
 body.perf-lite .cursor-dot,
 body.perf-lite .cursor-ring {
   display: none !important;
-}
-
-/* ---------- 2. Anti-DevTools Shield Overlay ---------- */
-.sec-shield-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 99999;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-  background: rgba(10, 25, 47, 0.96);
-  color: #ffffff;
-  text-align: center;
-}
-
-.sec-shield-card {
-  max-width: 440px;
-  padding: 32px;
-  border-radius: 24px;
-  background: #132c52;
-  border: 1px solid rgba(147, 197, 253, 0.35);
-}
-
-.sec-shield-card h2 {
-  margin: 0 0 12px;
-  font-size: 1.4rem;
-}
-
-.sec-shield-card p {
-  margin: 0;
-  color: #dbeafe;
-  line-height: 1.6;
 }
 
 /* ---------- 3. Support / Donate QR Section ---------- */

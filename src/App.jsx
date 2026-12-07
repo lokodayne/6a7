@@ -2,7 +2,6 @@ import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 
 import { useI18n } from "./context/I18nContext";
 import { useToast } from "./context/ToastContext";
 import { apiRequest, getAdminToken, getStoredToken, rememberAccount, setAdminToken, setStoredToken } from "./lib/api";
-import SecurityShield from "./components/SecurityShield";
 import { AuthModal, DiscordProfileModal } from "./components/Modals";
 import { AdminDashboardModal, AdminGateModal } from "./components/AdminModals";
 import { ProjectViewerModal } from "./components/ProjectsHub";
@@ -697,7 +696,6 @@ export default function App() {
     <SiteDataProvider user={user} legacy={legacy}>
       <ConfirmProvider>
         <LightboxProvider>
-          <SecurityShield />
           <a className="skip-link" href="#main-content">{L("Chuyển đến nội dung chính", "Skip to main content")}</a>
           <MaintenanceGate section={route.section} user={user} onLogin={() => openAuth("login")} onLogout={handleLogout}>{body}</MaintenanceGate>
 

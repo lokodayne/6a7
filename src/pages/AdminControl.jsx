@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useToast } from "../context/ToastContext";
 import { apiRequest } from "../lib/api";
 import AdminNotices from "../components/AdminNotices";
+import AdminBoost from "../components/AdminBoost";
 import { Button, EmptyState, Skeleton, useConfirm } from "../ui/primitives";
 
 /* Trung tâm điều hành: live stats, running calls, announcements, channel lock / slow mode, raid clean-up.
@@ -206,6 +207,7 @@ export default function AdminControl() {
           ) : <p className="ui-muted">Không có cuộc gọi nào.</p>}
         </section>
 
+        <AdminBoost />
         <AdminNotices />
 
         <section className="ui-card ctl-card">

@@ -267,7 +267,7 @@ export default function App() {
   const { showToast } = useToast();
   const route = useRoute();
 
-  const [dashTab, setDashTab] = useState("overview");
+  const [dashTab, setDashTab] = useState(() => { try { return new URLSearchParams(window.location.search).get("tab") || "overview"; } catch { return "overview"; } });
   const [user, setUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
   const [channels, setChannels] = useState([]);

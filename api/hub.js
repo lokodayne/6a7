@@ -9,6 +9,8 @@ const chatx = require("../lib/chatx");
 const adminx = require("../lib/adminx");
 const notices = require("../lib/notices");
 const inactive = require("../lib/inactive");
+const boost = require("../lib/boost");
+const streak = require("../lib/streak");
 const authx = require("../lib/authx");
 
 /* Keep work alive after the response on Vercel (waitUntil); plain promise locally. */
@@ -272,6 +274,12 @@ async function handler(req, res) {
       background(() => inactive.maybeSweep({ repo, background }).catch((e) => console.error("[inactive]", e && e.message)));
     }
 
+    /* ---------- Server boost, coins, streaks ---------- */
+    if (/^\/api\/(boost|coins|streaks)(\/|$)/.test(pathname)) {
+      const handled = await boost.handlePublic({ req, res, pathname, method, repo, currentUser, readJsonBody, sendJson, parsedUrl, push, background });
+      if (handled) return;
+    }
+
     /* ---------- Site notices (popup on entering the web) ---------- */
     if (pathname === "/api/notices" || pathname === "/api/notices/seen") {
       const handled = await notices.handlePublic({ req, res, pathname, method, repo, currentUser, readJsonBody, sendJson, parsedUrl });
@@ -531,6 +539,10 @@ async function handler(req, res) {
     }
 
     /* ---------- FRIENDS (Add by Username, Accept/Decline, Remove) ---------- */
+    if (pathname === "/api/friends" && method === "GET") {
+      if (!currentUser) return sendJson(res, 401, { error: "Vui lòng đăng nhập." });
+      return sendJson(res, 200, { friends: (await repo.getFriendshipsForUser(currentUser.id)) });
+    }
     if (pathname === "/api/friends/request" && method === "POST") {
       if (!currentUser) return sendJson(res, 401, { error: "Vui lòng đăng nhập để kết bạn." });
       const body = await readJsonBody(req);
@@ -594,7 +606,7 @@ async function handler(req, res) {
       if (!(await repo.canAccessChannel(currentUser.id, channel))) {
         return sendJson(res, 403, { error: "Bạn không có quyền nhắn tin trong kênh hoặc nhóm này." });
       }
-      let text = String(body.text || "").trim().slice(0, 1500);
+      let text = String(body.text || "").trim().slice(0, await boost.textLimit(repo));
       let att = null;
 
       if (body.attachment && typeof body.attachment === "object") {
@@ -621,6 +633,10 @@ async function handler(req, res) {
       const now = new Date().toISOString();
       (await repo.createMessage({ id, channel, authorId: currentUser.id, text, attachment: att, createdAt: now }));
       await chatx.afterSend(repo, background, { id, channel, createdAt: now, mentions: prep.mentions, replyTo: prep.replyTo });
+      background(async () => {
+        await boost.countMessage(repo, currentUser.id);
+        if (channel.startsWith("dm:")) await streak.onMessage(repo, channel, currentUser.id);
+      });
       Promise.resolve().then(() => repo.docDelete("typing", `${channel}|${currentUser.id}`)).catch(() => {});
       background(async () => {
         const recipients = await push.channelRecipients(repo, channel);

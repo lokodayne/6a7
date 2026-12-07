@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { apiRequest, getStoredToken } from "../lib/api";
+import { useToast } from "../context/ToastContext";
 import { INACTIVE_DELETE_DAYS } from "../lib/lastSeen";
 import "../styles/island.css";
 
@@ -33,6 +34,31 @@ export default function NoticeGate({ user }) {
   const [welcome, setWelcome] = useState(null);
   const [total, setTotal] = useState(0);
   const fetched = useRef("");
+  const [news, setNews] = useState([]);
+  const { showToast } = useToast();
+  const isStaff = Boolean(user && (user.isAdmin || user.canManage || user.role === "teacher" || user.extraRole));
+
+  /* results of the user's own boost payments (admin approved / rejected) */
+  useEffect(() => {
+    if (!user) { setNews([]); return; }
+    apiRequest("/api/boost/info").then((r) => setNews((r.me && r.me.news) || [])).catch(() => {});
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* admins: a toast when someone sends a new boost payment */
+  const lastPending = useRef(null);
+  useEffect(() => {
+    if (!isStaff) return undefined;
+    const tick = () => {
+      if (document.hidden) return;
+      apiRequest("/api/adminx/boost/count").then((r) => {
+        if (lastPending.current !== null && r.pending > lastPending.current) showToast(`💰 Có ${r.pending - lastPending.current} yêu cầu boost mới cần duyệt (Admin → Điều hành).`, { type: "info", duration: 9000 });
+        lastPending.current = r.pending;
+      }).catch(() => {});
+    };
+    tick();
+    const id = window.setInterval(tick, 20000);
+    return () => window.clearInterval(id);
+  }, [isStaff, showToast]);
 
   useEffect(() => {
     const on = (e) => setWelcome(e.detail || {});
@@ -72,6 +98,18 @@ export default function NoticeGate({ user }) {
           <li>Bật <b>xác minh 2 bước</b> trong Cài đặt → Bảo mật để tài khoản an toàn hơn.</li>
           <li>Tài khoản không truy cập quá <b>{INACTIVE_DELETE_DAYS} ngày</b> sẽ bị xóa tự động (có email báo trước). Cứ vào web là được tính lại từ đầu.</li>
         </ul>
+      </Card>
+    );
+  }
+  if (news.length) {
+    const nw = news[0];
+    return (
+      <Card icon={nw.ok ? "🎉" : "🙁"} title={nw.ok ? "Boost đã được duyệt" : "Boost chưa được duyệt"} count={news.length > 1 ? `còn ${news.length - 1} thông báo nữa` : ""} onOk={() => {
+        const rest = news.slice(1);
+        setNews(rest);
+        if (!rest.length) apiRequest("/api/boost/ack", { method: "POST" }).catch(() => {});
+      }}>
+        {nw.text}
       </Card>
     );
   }

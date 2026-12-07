@@ -878,6 +878,15 @@ export default function ChatPage({
   }, [call.inCall]);
 
   const friends = friendsData?.friends || [];
+  /* chuỗi 🔥 with each friend (the server only counts chats between friends) */
+  const [streaks, setStreaks] = useState({});
+  useEffect(() => {
+    if (!user) return undefined;
+    const load = () => !document.hidden && apiRequest("/api/streaks").then((r) => setStreaks(Object.fromEntries((r.items || []).map((x) => [x.friendId, x])))).catch(() => {});
+    load();
+    const id = window.setInterval(load, 30000);
+    return () => window.clearInterval(id);
+  }, [user?.id, activeChannel]); // eslint-disable-line react-hooks/exhaustive-deps
   const incoming = friendsData?.incoming || [];
   const outgoing = friendsData?.outgoing || [];
   const textChannels = channels.filter((c) => c.type === "text");
@@ -1277,6 +1286,7 @@ export default function ChatPage({
           ) : (
             <>
               <FriendsPanel
+                streaks={streaks}
                 friends={friends}
                 incoming={incoming}
                 outgoing={outgoing}

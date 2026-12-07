@@ -81,7 +81,7 @@ function Particles() {
 export function BackgroundFX({ section }) {
   const { prefs, fxOn, isMobile } = usePrefs();
   return (
-    <div className="fx-bg" aria-hidden="true">
+    <div className={`fx-bg${section ? ` is-${section}` : ""}`} aria-hidden="true">
       <div className="fx-mesh" />
       <div className="fx-blob fx-blob-a" />
       <div className="fx-blob fx-blob-b" />

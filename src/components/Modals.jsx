@@ -249,6 +249,46 @@ export function AuthModal({ open, initialMode, onClose, onAuthSuccess }) {
 /* ========================================================================
    3. Discord-Style Member Profile Card Popover
    ======================================================================== */
+/* "Kết bạn" on somebody else's profile: shows the right button for the current state */
+function FriendAction({ target, currentUser }) {
+  const { showToast } = useToast();
+  const [rel, setRel] = useState(null); /* { state: friend|outgoing|incoming|none, requestId } */
+  const [busy, setBusy] = useState(false);
+  const refresh = useCallback(async () => {
+    try {
+      const r = await apiRequest("/api/friends");
+      const f = r.friends || {};
+      const hit = (list) => (list || []).find((x) => x.user && x.user.id === target.id);
+      if (hit(f.friends)) setRel({ state: "friend" });
+      else if (hit(f.incoming)) setRel({ state: "incoming", requestId: hit(f.incoming).requestId });
+      else if (hit(f.outgoing)) setRel({ state: "outgoing" });
+      else setRel({ state: "none" });
+    } catch {
+      setRel(null);
+    }
+  }, [target.id]);
+  useEffect(() => { setRel(null); if (currentUser && currentUser.id !== target.id) refresh(); }, [target.id, currentUser?.id, refresh]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!currentUser || currentUser.id === target.id || !rel) return null;
+  const run = async (fn, ok) => {
+    setBusy(true);
+    try { await fn(); showToast(ok, { type: "success" }); await refresh(); } catch (e) { showToast(e.message, { type: "error" }); } finally { setBusy(false); }
+  };
+  if (rel.state === "friend") return <div className="dc-friend-act"><span className="dc-friend-tag">🤝 Đã là bạn bè</span></div>;
+  if (rel.state === "outgoing") return <div className="dc-friend-act"><span className="dc-friend-tag">⏳ Đã gửi lời mời, chờ họ chấp nhận</span></div>;
+  if (rel.state === "incoming")
+    return (
+      <div className="dc-friend-act">
+        <button type="button" className="ai-btn is-sm" disabled={busy} onClick={() => run(() => apiRequest("/api/friends/respond", { method: "POST", body: { requestId: rel.requestId, action: "accept" } }), "Đã kết bạn!")}>Chấp nhận lời mời</button>
+        <button type="button" className="ai-btn is-sm is-ghost" disabled={busy} onClick={() => run(() => apiRequest("/api/friends/respond", { method: "POST", body: { requestId: rel.requestId, action: "decline" } }), "Đã từ chối.")}>Từ chối</button>
+      </div>
+    );
+  return (
+    <div className="dc-friend-act">
+      <button type="button" className="ai-btn" disabled={busy} onClick={() => run(() => apiRequest("/api/friends/request", { method: "POST", body: { username: target.username } }), "Đã gửi lời mời kết bạn!")}>➕ Kết bạn</button>
+    </div>
+  );
+}
+
 export function DiscordProfileModal({
   target,
   currentUser,
@@ -347,6 +387,7 @@ export function DiscordProfileModal({
               </span>
             </div>
             {target.bio && <p className="dc-prof-bio">{target.bio}</p>}
+            <FriendAction target={target} currentUser={currentUser} />
 
             {isSelf && (
               <div className="dc-prof-menu">

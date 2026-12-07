@@ -7,7 +7,14 @@ import "../styles/island.css";
    the others have been away, and make a group by ticking friends (no typing usernames).
    Buttons are styled after animal-island-ui (MIT, https://github.com/guokaigdg/animal-island-ui). */
 
-function PersonRow({ f, active, onPick, onUnfriend }) {
+function StreakBadge({ s }) {
+  if (!s) return null;
+  if (s.visible) return <span className={`fp-streak${s.atRisk ? " is-risk" : ""}`} title={s.atRisk ? "Hôm nay là ngày cuối để giữ chuỗi! Cả hai cùng nhắn nhé." : `Chuỗi ${s.count} ngày${s.doneToday ? " (hôm nay đã đủ)" : ""}`}>🔥{s.count}{s.atRisk ? "⚠️" : ""}</span>;
+  if (s.lost) return <span className="fp-streak is-lost" title="Chuỗi đã mất vì quá 2 ngày không trả lời">💔</span>;
+  return null;
+}
+
+function PersonRow({ f, active, onPick, onUnfriend, streak }) {
   const u = f.user;
   const left = u.presence === "offline" ? daysUntilDelete(u.lastSeen) : null;
   return (
@@ -15,7 +22,7 @@ function PersonRow({ f, active, onPick, onUnfriend }) {
       <button type="button" className="fp-row-main" onClick={() => onPick(f.dmChannel)}>
         <LookAvatar uid={u.id} name={u.displayName} color={u.avatarColor} size={32} presence={u.presence} deco={false} />
         <span className="fp-row-text">
-          <LookName uid={u.id} className="fp-name">{u.displayName}</LookName>
+          <LookName uid={u.id} className="fp-name">{u.displayName}</LookName><StreakBadge s={streak} />
           <small className={`fp-sub${left !== null ? " is-warn" : ""}`}>
             {left !== null ? `${presenceLine(u)} · còn ${left} ngày trước khi bị xóa` : presenceLine(u)}
           </small>
@@ -26,7 +33,7 @@ function PersonRow({ f, active, onPick, onUnfriend }) {
   );
 }
 
-export default function FriendsPanel({ friends, incoming, outgoing, groups, activeChannel, onPick, onAdd, onRespond, onUnfriend, onCreateGroup }) {
+export default function FriendsPanel({ streaks = {}, friends, incoming, outgoing, groups, activeChannel, onPick, onAdd, onRespond, onUnfriend, onCreateGroup }) {
   const [name, setName] = useState("");
   const [q, setQ] = useState("");
   const [groupOpen, setGroupOpen] = useState(false);
@@ -100,9 +107,9 @@ export default function FriendsPanel({ friends, incoming, outgoing, groups, acti
         {friends.length === 0 && <p className="fp-empty">Chưa có bạn nào. Nhập username của bạn cùng lớp ở ô phía trên rồi bấm “Gửi lời mời”.</p>}
         {friends.length > 0 && online.length + offline.length === 0 && <p className="fp-empty">Không có bạn nào tên “{q}”.</p>}
         {online.length > 0 && <p className="fp-group-title">Đang online · {online.length}</p>}
-        {online.map((f) => <PersonRow key={f.dmChannel} f={f} active={activeChannel === f.dmChannel} onPick={onPick} onUnfriend={onUnfriend} />)}
+        {online.map((f) => <PersonRow key={f.dmChannel} f={f} active={activeChannel === f.dmChannel} onPick={onPick} onUnfriend={onUnfriend} streak={streaks[f.user.id]} />)}
         {offline.length > 0 && <p className="fp-group-title">Ngoại tuyến · {offline.length}</p>}
-        {offline.map((f) => <PersonRow key={f.dmChannel} f={f} active={activeChannel === f.dmChannel} onPick={onPick} onUnfriend={onUnfriend} />)}
+        {offline.map((f) => <PersonRow key={f.dmChannel} f={f} active={activeChannel === f.dmChannel} onPick={onPick} onUnfriend={onUnfriend} streak={streaks[f.user.id]} />)}
         {friends.length > 0 && <p className="fp-note">Tài khoản không truy cập quá 90 ngày sẽ bị xóa tự động.</p>}
       </section>
 

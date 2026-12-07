@@ -9,19 +9,17 @@ import { useLook } from "../app/looks";
 import { LookAvatar, LookName } from "../ui/cosmetics";
 import { ThemeCanvas, themeTone } from "./DashTheme";
 
-const GamesHub = lazy(() => import("./GamesHub"));
 const ProjectsHub = lazy(() => import("./ProjectsHub"));
 const EducationHub = lazy(() => import("./EducationHub"));
 const Customize = lazy(() => import("./Customize"));
-const AiGameMaker = lazy(() => import("./AiGameMaker"));
+const BoostPane = lazy(() => import("./BoostPane"));
 
 const NAV_ITEMS = [
   { id: "overview", icon: "grid", label: "Bảng điều khiển" },
   { id: "chat", icon: "chat", label: "Chat Fullscreen" },
   { id: "projects", icon: "folder", label: "Dự án & Vẽ tranh" },
   { id: "customize", icon: "palette", label: "Tùy chỉnh hồ sơ ✨" },
-  { id: "ai", icon: "sparkles", label: "Xưởng Game AI" },
-  { id: "games", icon: "gamepad", label: "10 Game & Camera" },
+  { id: "boost", icon: "sparkles", label: "Boost & Coin ⚡" },
   { id: "education", icon: "gradCap", label: "Giáo viên & Học sinh" },
   { id: "submissions", icon: "code", label: "Xuất bản HTML" },
   { id: "profile", icon: "user", label: "Hồ sơ cá nhân" }
@@ -126,7 +124,7 @@ export default function MemberDashboard({
             </span>
             <div className="dash-brand-text">
               <strong>{brandName() === "6A7" ? "6A7 Portal" : brandName()}</strong>
-              <small>{user.extraRole === "admin" ? "Admin" : user.extraRole === "dev" ? "Dev" : user.extraRole === "staff" ? "Staff" : user.role === "teacher" ? "Giáo viên" : "Học sinh"} • {user.stars || 0} sao</small>
+              <small>{user.extraRole === "admin" ? "Admin" : user.extraRole === "dev" ? "Dev" : user.extraRole === "manager" ? "Manager" : user.role === "teacher" ? "Giáo viên" : "Học sinh"} • {user.stars || 0} sao</small>
             </div>
             <button
               type="button"
@@ -215,7 +213,7 @@ export default function MemberDashboard({
               <div className="dash-pane" data-dash-pane="overview">
                 <div className="glass-card dash-welcome-card">
                   <div className="dash-welcome-copy">
-                    <p className="dash-welcome-kicker">6A7 • THCS VÂN ĐỒN • {user.extraRole === "admin" ? "ADMIN" : user.extraRole === "dev" ? "DEV" : user.extraRole === "staff" ? "STAFF" : user.role === "teacher" ? "GIÁO VIÊN" : "HỌC SINH"}</p>
+                    <p className="dash-welcome-kicker">6A7 • THCS VÂN ĐỒN • {user.extraRole === "admin" ? "ADMIN" : user.extraRole === "dev" ? "DEV" : user.extraRole === "manager" ? "MANAGER" : user.role === "teacher" ? "GIÁO VIÊN" : "HỌC SINH"}</p>
                     <h3>
                       <span>{t("dash_welcome_prefix")}</span>{" "}
                       <LookName uid={user.id} className="dash-welcome-name">{user.displayName || user.username}</LookName>
@@ -260,10 +258,10 @@ export default function MemberDashboard({
                     <strong>Tùy chỉnh hồ sơ ✨</strong>
                     <p>Đổi avatar, trang trí avatar, khung hồ sơ, màu & phông tên, banner động và giao diện dashboard</p>
                   </button>
-                  <button type="button" className="glass-card dash-qa-card is-hot" onClick={() => onSelectTab("ai")}>
+                  <button type="button" className="glass-card dash-qa-card is-hot" onClick={() => onSelectTab("boost")}>
                     <Icon name="sparkles" size={20} />
-                    <strong>Xưởng Game AI 🤖</strong>
-                    <p>Mô tả trò chơi bằng lời, AI lập trình game cho bạn chơi và đăng cho cả lớp</p>
+                    <strong>Boost server &amp; Coin ⚡</strong>
+                    <p>Boost 5.000đ/lần (ZaloPay QR hoặc tiền mặt), làm nhiệm vụ kiếm coin, 100 coin = 1 boost</p>
                   </button>
                   <button type="button" className="glass-card dash-qa-card" onClick={() => onSelectTab("submissions")}>
                     <Icon name="code" size={20} />
@@ -274,11 +272,6 @@ export default function MemberDashboard({
                     <Icon name="chat" size={20} />
                     <strong>Chat Toàn Màn Hình (/chat)</strong>
                     <p>Kết bạn bằng username, nhắn tin riêng 1-1, tạo nhóm riêng và gọi video</p>
-                  </button>
-                  <button type="button" className="glass-card dash-qa-card" onClick={() => onSelectTab("games")}>
-                    <Icon name="gamepad" size={20} />
-                    <strong>10 Minigame &amp; Camera AR</strong>
-                    <p>2 trò chơi tương tác Camera AR, 8 game kinh điển và đăng game HTML</p>
                   </button>
                   <button type="button" className="glass-card dash-qa-card" onClick={() => onSelectTab("projects")}>
                     <Icon name="palette" size={20} />
@@ -303,18 +296,11 @@ export default function MemberDashboard({
               {activeTab === "projects" && (
                 <ProjectsHub user={user} projects={projects} onRefresh={onRefresh} onOpenProject={onOpenProject} />
               )}
-              {activeTab === "games" && (
-                <GamesHub projects={projects} classroomItems={classroomItems} onRefresh={onRefresh} onOpenProject={onOpenProject} />
-              )}
               {activeTab === "education" && (
                 <EducationHub user={user} members={members} classroomItems={classroomItems} onRefresh={onRefresh} />
               )}
+              {activeTab === "boost" && <BoostPane user={user} />}
               {activeTab === "customize" && <Customize user={user} onToast={toast} onPreviewTheme={setPreviewTheme} />}
-              {activeTab === "ai" && (
-                <div className="dash-pane">
-                  <AiGameMaker onToast={toast} onPublished={onRefresh} />
-                </div>
-              )}
             </Suspense>
 
             {activeTab === "submissions" && (
@@ -335,7 +321,7 @@ export default function MemberDashboard({
                     </label>
                     <div className="field-group">
                       <span className="field-label">Vai trò trong lớp</span>
-                      <p className="dash-role-readonly">{user.extraRole === "admin" ? "⭐ Admin" : user.extraRole === "dev" ? "💻 Dev" : user.extraRole === "staff" ? "🧑‍💼 Staff" : user.role === "teacher" ? "👩‍🏫 Giáo viên" : "🎒 Học sinh"} <small>(chỉ quản trị viên thay đổi được)</small></p>
+                      <p className="dash-role-readonly">{user.extraRole === "admin" ? "⭐ Admin" : user.extraRole === "dev" ? "💻 Dev" : user.extraRole === "manager" ? "🧑‍💼 Manager" : user.role === "teacher" ? "👩‍🏫 Giáo viên" : "🎒 Học sinh"} <small>(chỉ quản trị viên thay đổi được)</small></p>
                     </div>
                     <label className="field-group">
                       <span className="field-label">{t("prof_ph_pronouns")}</span>
@@ -381,8 +367,8 @@ export default function MemberDashboard({
         <button type="button" className={activeTab === "projects" ? "is-active" : ""} onClick={() => handleNavClick("projects")}>
           <Icon name="folder" size={18} /><span>Dự án</span>
         </button>
-        <button type="button" className={activeTab === "games" || activeTab === "ai" ? "is-active" : ""} onClick={() => handleNavClick("ai")}>
-          <Icon name="sparkles" size={18} /><span>Game AI</span>
+        <button type="button" className={activeTab === "boost" ? "is-active" : ""} onClick={() => handleNavClick("boost")}>
+          <Icon name="sparkles" size={18} /><span>Boost</span>
         </button>
         <button type="button" className={activeTab === "customize" ? "is-active" : ""} onClick={() => handleNavClick("customize")}>
           <Icon name="palette" size={18} /><span>Tùy chỉnh</span>

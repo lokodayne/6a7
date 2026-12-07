@@ -53,3 +53,28 @@ textarea.ui-input { border-radius: 18px; }
 @media (prefers-reduced-motion: reduce) {
   .ui-btn, .ui-btn:hover, .ui-btn:active, .ui-card.is-hover:hover { transform: none !important; }
 }
+
+/* ---- header sign-in button: always solid, text on top, no white sheen ---- */
+.sh-login, .sh-login:hover, .sh-login:focus-visible { isolation: isolate; background: var(--accent) !important; color: var(--on-accent) !important; }
+.sh-login::before, .sh-login::after { content: none !important; display: none !important; }
+.sh-login .ui-btn-label, .sh-login svg { position: relative; color: inherit; opacity: 1; }
+
+/* ---- About (giới thiệu): big round shapes on an island polka-dot field ---- */
+.fx-bg.is-about { background: #cfe3fa; }
+.fx-bg.is-about .fx-mesh { opacity: 0.35; }
+.fx-bg.is-about::before {
+  content: ""; position: absolute; inset: 0;
+  background-image: radial-gradient(circle at 18px 18px, rgba(255, 255, 255, 0.85) 0 5px, transparent 5.5px);
+  background-size: 44px 44px; opacity: 0.55;
+}
+.fx-bg.is-about .fx-blob { filter: none; opacity: 1; border-radius: 50%; }
+.fx-bg.is-about .fx-blob-a { width: min(60vw, 620px); height: min(60vw, 620px); left: -12vw; top: 8vh; background: #8fc4f7; }
+.fx-bg.is-about .fx-blob-b { width: min(42vw, 440px); height: min(42vw, 440px); right: -8vw; top: 34vh; background: #ffd966; }
+.fx-bg.is-about .fx-blob-c { width: min(34vw, 340px); height: min(34vw, 340px); left: 38vw; bottom: -8vh; background: #ffb3c7; }
+html[data-theme="dark"] .fx-bg.is-about { background: #0d1a30; }
+html[data-theme="dark"] .fx-bg.is-about::before { opacity: 0.08; }
+html[data-theme="dark"] .fx-bg.is-about .fx-blob { opacity: 0.35; }
+
+/* friend button on a profile card */
+.dc-friend-act { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 4px; }
+.dc-friend-tag { padding: 6px 12px; border-radius: 99px; font-size: .82rem; font-weight: 700; background: rgba(114, 93, 66, .1); }

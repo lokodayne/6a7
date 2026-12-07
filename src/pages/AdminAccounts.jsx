@@ -13,12 +13,12 @@ const ROLE_META = {
   admin: { vi: "Admin", icon: "⭐", cls: "is-admin" },
   dev: { vi: "Dev", icon: "💻", cls: "is-dev" },
   teacher: { vi: "Giáo viên", icon: "🎓", cls: "is-teacher" },
-  staff: { vi: "Staff", icon: "🧑‍💼", cls: "is-staff" },
+  manager: { vi: "Manager", icon: "🧑‍💼", cls: "is-staff" },
   mod: { vi: "QTV chat", icon: "🛡️", cls: "is-mod" },
   student: { vi: "Học sinh", icon: "📘", cls: "is-student" }
 };
 const LEVEL = { student: 0, mod: 1, staff: 2, teacher: 3, dev: 3, admin: 8, root: 9 };
-const ROLE_ORDER = ["student", "mod", "staff", "teacher", "dev", "admin"];
+const ROLE_ORDER = ["student", "mod", "manager", "teacher", "dev", "admin"];
 const SORTS = [
   ["name", "Tên A→Z"],
   ["recent", "Hoạt động gần đây"],
@@ -212,7 +212,7 @@ export default function AdminAccounts({ onOpenLegacyAdmin }) {
   const stats = useMemo(() => ({
     all: users.length,
     teacher: users.filter((u) => u.roleKey === "teacher" || u.roleKey === "admin" || u.roleKey === "root").length,
-    team: users.filter((u) => u.roleKey === "dev" || u.roleKey === "staff").length,
+    team: users.filter((u) => u.roleKey === "dev" || u.roleKey === "manager").length,
     mod: users.filter((u) => u.roleKey === "mod").length,
     student: users.filter((u) => u.roleKey === "student").length,
     online: users.filter(isOnline).length,
@@ -224,7 +224,7 @@ export default function AdminAccounts({ onOpenLegacyAdmin }) {
     const f = fold(q.trim());
     let list = users.filter((u) => {
       if (f && !fold(`${u.displayName} ${u.username} ${(u.badges || []).join(" ")}`).includes(f)) return false;
-      if (roleF !== "all" && !(roleF === "teacher" ? u.roleKey === "teacher" || u.roleKey === "admin" || u.roleKey === "root" : roleF === "team" ? u.roleKey === "dev" || u.roleKey === "staff" : u.roleKey === roleF)) return false;
+      if (roleF !== "all" && !(roleF === "teacher" ? u.roleKey === "teacher" || u.roleKey === "admin" || u.roleKey === "root" : roleF === "team" ? u.roleKey === "dev" || u.roleKey === "manager" : u.roleKey === roleF)) return false;
       if (statusF === "online" && !isOnline(u)) return false;
       if (statusF === "muted" && !(u.mutedUntil > now)) return false;
       if (statusF === "banned" && !u.ban) return false;
@@ -330,7 +330,7 @@ export default function AdminAccounts({ onOpenLegacyAdmin }) {
         {[
           ["all", "👥", "Tổng", stats.all],
           ["teacher", "🎓", "Giáo viên", stats.teacher],
-          ["team", "💻", "Dev & Staff", stats.team],
+          ["team", "💻", "Dev & Manager", stats.team],
           ["mod", "🛡️", "QTV chat", stats.mod],
           ["student", "📘", "Học sinh", stats.student],
           ["online", "🟢", "Đang online", stats.online],

@@ -1,5 +1,5 @@
 /* 6A7 service worker — offline shell + cache-first static assets + cached media */
-const CACHE_NAME = "6a7-v29";
+const CACHE_NAME = "6a7-v30";
 const MEDIA_CACHE = "6a7-media-v1";
 const STATIC_ASSETS = [
   "/",

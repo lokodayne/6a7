@@ -10,6 +10,9 @@ import "../styles/island.css";
    Dismissed notice ids are kept in the browser, and on the server for signed-in people. */
 
 const KEY = "6a7_notices_seen";
+const NEWS_KEY = "6a7_whatsnew";
+const VERSION = "2.0";
+const seenVersion = () => { try { return localStorage.getItem(NEWS_KEY) === VERSION; } catch { return true; } };
 const readSeen = () => { try { return JSON.parse(localStorage.getItem(KEY) || "[]").filter((x) => typeof x === "string").slice(-300); } catch { return []; } };
 const writeSeen = (ids) => { try { localStorage.setItem(KEY, JSON.stringify(ids.slice(-300))); } catch {} };
 
@@ -36,6 +39,7 @@ export default function NoticeGate({ user }) {
   const fetched = useRef("");
   const [news, setNews] = useState([]);
   const { showToast } = useToast();
+  const [fresh, setFresh] = useState(() => !seenVersion());
   const isStaff = Boolean(user && (user.isAdmin || user.canManage || user.role === "teacher" || user.extraRole));
 
   /* results of the user's own boost payments (admin approved / rejected) */
@@ -104,7 +108,7 @@ export default function NoticeGate({ user }) {
   if (news.length) {
     const nw = news[0];
     return (
-      <Card icon={nw.ok ? "🎉" : "🙁"} title={nw.ok ? "Boost đã được duyệt" : "Boost chưa được duyệt"} count={news.length > 1 ? `còn ${news.length - 1} thông báo nữa` : ""} onOk={() => {
+      <Card icon={nw.title ? (nw.ok ? "📬" : "⚠️") : nw.ok ? "🎉" : "🙁"} title={nw.title || (nw.ok ? "Boost đã được duyệt" : "Boost chưa được duyệt")} count={news.length > 1 ? `còn ${news.length - 1} thông báo nữa` : ""} onOk={() => {
         const rest = news.slice(1);
         setNews(rest);
         if (!rest.length) apiRequest("/api/boost/ack", { method: "POST" }).catch(() => {});
@@ -114,6 +118,19 @@ export default function NoticeGate({ user }) {
     );
   }
   const n = queue[0];
+  if (!n && fresh && user) {
+    return (
+      <Card icon="🚀" title="6A7 Space 2.0" okLabel="Khám phá thôi" onOk={() => { try { localStorage.setItem(NEWS_KEY, VERSION); } catch {} setFresh(false); }}>
+        <ul>
+          <li><b>Màn thanh toán mới</b>: chọn gói, quét QR hoặc tiền mặt, theo dõi đơn và xem biên nhận.</li>
+          <li><b>Boost &amp; Coin gọn hơn</b>: chia 3 mục Server · Coin · Đơn hàng.</li>
+          <li><b>Giao diện điện thoại</b> gọn gàng, không còn bị cắt.</li>
+          <li><b>Hiệu ứng theo mùa</b> và đếm ngược sự kiện của lớp.</li>
+          {isStaff && <li><b>Quản trị</b>: mục mới “Siêu công cụ” (thống kê, hồ sơ 360°, quay thưởng, giá cửa hàng, kiểm duyệt).</li>}
+        </ul>
+      </Card>
+    );
+  }
   if (!n) return null;
   return (
     <Card icon="📢" title={n.title || "Thông báo"} count={total > 1 ? `${total - queue.length + 1} / ${total}` : ""} onOk={() => dismiss(n)}>

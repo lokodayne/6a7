@@ -171,3 +171,55 @@ test("Supabase timestamp column accepts epoch-millisecond createdAt (it used to 
   assert.equal(timestampColumn(undefined, now), now);
   assert.equal(timestampColumn("rubbish", now), now);
 });
+
+test("shop settings change the price and can close the shop; the order code is kept", async () => {
+  const adminplus = require(path.join(ROOT, "lib/adminplus.js"));
+  const plus = (method, route, body, extra = {}) => call(adminplus.handlePlus, method, `/api/adminx/plus/${route}`, body, adm, {
+    needLevel: () => false, isRoot: true, actor: "adm",
+    getTarget: async (id) => ({ row: await repo.getUserById(id) }),
+    ...extra
+  });
+  let r = await plus("POST", "shop", { price: 7000, coinsPerBoost: 200 });
+  assert.equal(r.status, 200);
+  r = await call(boost.handlePublic, "POST", "/api/boost/request", { method: "zalopay", boosts: 2, orderCode: "6A7ABCDEF" }, bob);
+  assert.equal(r.status, 201);
+  assert.equal(r.json.request.amountVnd, 14000);
+  assert.equal(r.json.request.orderCode, "6A7ABCDEF");
+  const id = r.json.request.id;
+
+  await plus("POST", "shop", { price: 7000, coinsPerBoost: 200, closed: true, closedNote: "Nghỉ" });
+  r = await call(boost.handlePublic, "POST", "/api/boost/request", { method: "cash", boosts: 1 }, bob);
+  assert.equal(r.status, 403);
+  await plus("POST", "shop", { price: 5000, coinsPerBoost: 100 });
+
+  /* refund takes the boosts back exactly once */
+  const before = await boost.serverCount(repo);
+  await call(boost.handleAdmin, "POST", "/api/adminx/boost/decide", { id, action: "approve" }, adm);
+  assert.equal(await boost.serverCount(repo), before + 2);
+  r = await plus("POST", "order", { id, action: "refund" });
+  assert.equal(r.status, 200);
+  assert.equal(await boost.serverCount(repo), before);
+  r = await plus("POST", "order", { id, action: "refund" });
+  assert.equal(r.status, 409);
+
+  /* statistics and the one-account card answer */
+  r = await plus("GET", "insights");
+  assert.equal(r.status, 200);
+  assert.equal(r.json.revenue.length, 30);
+  r = await plus("GET", "user?q=bob");
+  assert.equal(r.json.user.username, "bob");
+
+  /* bulk gift codes work once */
+  r = await plus("POST", "giftcodes-bulk", { count: 2, coins: 30 });
+  assert.equal(r.json.codes.length, 2);
+  const got = await call(boost.handlePublic, "POST", "/api/coins/giftcode", { code: r.json.codes[0] }, ann);
+  assert.equal(got.status, 200);
+  const again = await call(boost.handlePublic, "POST", "/api/coins/giftcode", { code: r.json.codes[0] }, bob);
+  assert.equal(again.status, 400);
+
+  /* only the root admin may rewrite the server count or sign everyone out */
+  r = await plus("POST", "server-boost", { count: 99 }, { isRoot: false });
+  assert.equal(r.status, 403);
+  r = await plus("POST", "logout-all", {}, { isRoot: false });
+  assert.equal(r.status, 403);
+});

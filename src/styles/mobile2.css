@@ -1,0 +1,20 @@
+/* v2 phone layout (PWA, Android app, narrow windows): one compact header row, less wasted space */
+@media (max-width: 640px) {
+  .member-dashboard .dash-topbar { flex-wrap: nowrap; gap: 8px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; }
+  .member-dashboard .dash-topbar-left { flex: 1; min-width: 0; gap: 8px; }
+  .member-dashboard .dash-topbar-title { font-size: 1.02rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .member-dashboard .dash-topbar-right { flex: none; gap: 6px; }
+  .member-dashboard .dash-mobile-btn { flex: none; width: 38px; height: 38px; }
+  /* language switch stays in Settings and the side menu; the name pill shrinks to the avatar */
+  .member-dashboard .dash-topbar-right > :not(.dash-top-admin):not(.header-user-pill):not(.dash-top-back) { display: none; }
+  .member-dashboard .dash-top-admin { min-height: 38px; width: 38px; padding: 0; justify-content: center; }
+  .member-dashboard .header-user-pill { width: 38px; height: 38px; padding: 0; justify-content: center; border-radius: 50%; }
+  .member-dashboard .header-user-pill > :not(:first-child) { display: none; }
+  .member-dashboard .header-user-pill .lk-av { margin: 0; }
+  .member-dashboard .dash-content { padding-left: 12px; padding-right: 12px; }
+
+  .ad.pg-pad { padding-top: 12px; }
+  .ad .ad-top { margin-bottom: 8px; }
+  .ad .ad-top .ui-kicker { display: none; }
+  .ad .ad-top .ui-h2 { font-size: 1.3rem; }
+}

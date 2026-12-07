@@ -1,7 +1,7 @@
 /* Boost / coin pane and admin boost panel (Animal Island UI × ScreenBench tactile look) */
-.bp-wrap { display: grid; gap: 18px; max-width: 820px; }
+.bp-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; max-width: 820px; }
 .bp-wrap .ai-card {
-  max-width: none; width: 100%; box-sizing: border-box; animation: none;
+  max-width: none; max-height: none; min-width: 0; width: 100%; box-sizing: border-box; animation: none;
   border: 2px solid rgba(18, 52, 108, 0.14);
   box-shadow: 0 5px 0 0 rgba(18, 52, 108, 0.14), 0 18px 34px -20px rgba(12, 34, 78, 0.28);
   background-image: radial-gradient(rgba(24, 111, 224, 0.06) 1.5px, transparent 1.5px);
@@ -46,7 +46,7 @@ html[data-theme="dark"] .bp-total { color: #8cc8ff; }
 .bp-pay { display: grid; gap: 10px; margin-bottom: 12px; }
 .bp-pay p { margin: 0; }
 .bp-qr { width: min(270px, 100%); border-radius: 20px; background: #fff; padding: 10px; box-shadow: 0 6px 0 #d5a300, 0 0 0 3px #ffcc00; justify-self: center; display: block; }
-.bp-copy-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; width: 100%; }
+.bp-copy-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 8px; width: 100%; }
 .bp-copy-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.72); border: 1.5px solid rgba(114, 93, 66, 0.18); }
 html[data-theme="dark"] .bp-copy-row { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.14); }
 .bp-copy-row small { display: block; font-size: .74rem; opacity: .72; font-weight: 700; }
@@ -85,4 +85,28 @@ html[data-theme="dark"] .bp-wall li { background: rgba(255, 255, 255, 0.06); }
 .ab-qr-prev { width: 170px; border-radius: 14px; background: #fff; padding: 6px; border: 2px solid var(--line-2, rgba(0,0,0,.1)); }
 .ab-btns { display: flex; gap: 6px; flex-wrap: wrap; }
 .ab-bar-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.ab-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+.ab-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 14px; }
+
+/* phones */
+@media (max-width: 600px) {
+  .bp-wrap { gap: 12px; }
+  .bp-wrap .ai-card { padding: 16px 14px; border-radius: 18px; }
+  .bp-wrap .ai-card-title { font-size: 1.05rem; }
+  .bp-tabs { flex-direction: column; }
+  .bp-tabs button { flex: none; }
+  .bp-total { margin-left: 0; width: 100%; }
+  .bp-missions li, .bp-hist li { flex-wrap: wrap; }
+  .bp-redeem .ai-btn { flex: 1 1 100%; }
+}
+
+/* v2: shop bar and view switcher */
+.bp-cta { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 14px 16px; border-radius: 18px; background: linear-gradient(135deg, #0f4fa8, #1b8bf0); color: #fff; }
+.bp-cta > div { min-width: 0; display: grid; }
+.bp-cta b { font-size: 1.1rem; }
+.bp-cta small { font-weight: 600; opacity: .85; }
+.bp-cta .ai-btn { margin-left: auto; }
+.bp-pending { padding: 11px 16px; border-radius: 14px; border: 2px solid #e0b800; background: rgba(255, 204, 0, .18); color: inherit; font-family: inherit; font-weight: 800; font-size: .88rem; text-align: left; cursor: pointer; }
+.bp-views { display: flex; gap: 6px; padding: 5px; border-radius: 99px; background: rgba(18, 52, 108, .08); }
+.bp-views button { flex: 1; min-width: 0; min-height: 38px; border: 0; border-radius: 99px; background: transparent; color: inherit; font: inherit; font-weight: 800; font-size: .86rem; cursor: pointer; white-space: nowrap; }
+.bp-views button.is-on { background: #fff; color: #0f4fa8; box-shadow: 0 3px 8px rgba(12, 34, 78, .18); }
+html[data-theme="dark"] .bp-views { background: rgba(255, 255, 255, .08); }

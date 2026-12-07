@@ -16,10 +16,12 @@ import AdminAccounts from "./AdminAccounts";
 import AdminControl from "./AdminControl";
 import AdminBoost from "../components/AdminBoost";
 import AdminToolkit from "./AdminToolkit";
+import AdminPlus from "./AdminPlus";
 
 const TABS = [
   ["overview", "grid", "Tổng quan", "Overview"],
   ["boost", "sparkles", "Boost & Thanh toán", "Boost & Payments"],
+  ["plus", "sparkles", "Siêu công cụ (v2)", "Power tools (v2)"],
   ["toolkit", "star", "Kho 1001 Công cụ", "1001 Toolkit"],
   ["control", "lock", "Điều hành", "Control center"],
   ["memories", "image", "Kỷ niệm", "Memories"],
@@ -857,6 +859,7 @@ export default function Admin({ route, onOpenAdmin, onOpenLegacyAdmin, onLockAdm
   const panels = {
     overview: <Overview data={data} reload={loadOverview} />,
     boost: <AdminBoost />,
+    plus: <AdminPlus />,
     toolkit: <AdminToolkit />,
     memories: <MemoriesAdmin />,
     albums: <AlbumsAdmin />,

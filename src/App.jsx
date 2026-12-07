@@ -8,6 +8,8 @@ import { AdminDashboardModal, AdminGateModal } from "./components/AdminModals";
 import { ProjectViewerModal } from "./components/ProjectsHub";
 import PwaBanner from "./components/PwaBanner";
 import NoticeGate from "./components/NoticeGate";
+import SiteFx from "./components/SiteFx";
+import "./styles/mobile2.css";
 import PwaGate, { isStandalone } from "./components/PwaGate";
 import { logoSrc } from "./lib/appLogo";
 import { useOAuthReturn } from "./components/OAuthButtons";
@@ -754,6 +756,7 @@ export default function App() {
             </Modal>
           )}
           {authReady && <NoticeGate user={user} />}
+      {authReady && <SiteFx />}
           <NotifyPrompt user={user} onToast={(m) => showToast(m)} />
         </LightboxProvider>
       </ConfirmProvider>

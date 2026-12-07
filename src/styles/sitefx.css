@@ -1,0 +1,13 @@
+/* admin-chosen seasonal effect + countdown chip */
+.fx-fall { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 4000; }
+.fx-fall i { position: absolute; top: -30px; font-style: normal; opacity: .8; animation: fx-fall linear infinite; }
+.fx-fall.is-snow i { color: #bfe0ff; text-shadow: 0 0 3px rgba(30, 90, 160, .45); }
+@keyframes fx-fall { to { transform: translate3d(40px, calc(100vh + 60px), 0) rotate(300deg); } }
+.fx-toggle { position: fixed; left: 8px; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 4001; width: 28px; height: 28px; border-radius: 50%; border: 1px solid rgba(128, 128, 128, .35); background: rgba(255, 255, 255, .85); color: #33415c; font-size: .7rem; cursor: pointer; opacity: .7; }
+.fx-count { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 3900; display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 90px); padding: 6px 8px 6px 14px; border-radius: 99px; background: #0d1b34; color: #fff; font-size: .8rem; box-shadow: 0 8px 24px -8px rgba(0, 0, 0, .5); white-space: nowrap; }
+.fx-count span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.fx-count b { font-variant-numeric: tabular-nums; color: #ffd75e; }
+.fx-count button { border: 0; background: transparent; color: #aab6d3; cursor: pointer; }
+@media (min-width: 900px) { .fx-count, .fx-toggle { bottom: 14px; } }
+@media (prefers-reduced-motion: reduce) { .fx-fall, .fx-toggle { display: none; } }
+@media print { .fx-fall, .fx-toggle, .fx-count { display: none; } }

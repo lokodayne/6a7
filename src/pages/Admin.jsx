@@ -14,9 +14,13 @@ import { EventEditor } from "./Events";
 import { AlbumAdmin } from "./Albums";
 import AdminAccounts from "./AdminAccounts";
 import AdminControl from "./AdminControl";
+import AdminBoost from "../components/AdminBoost";
+import AdminToolkit from "./AdminToolkit";
 
 const TABS = [
   ["overview", "grid", "Tổng quan", "Overview"],
+  ["boost", "sparkles", "Boost & Thanh toán", "Boost & Payments"],
+  ["toolkit", "star", "Kho 1001 Công cụ", "1001 Toolkit"],
   ["control", "lock", "Điều hành", "Control center"],
   ["memories", "image", "Kỷ niệm", "Memories"],
   ["albums", "folder", "Album", "Albums"],
@@ -824,8 +828,9 @@ export default function Admin({ route, onOpenAdmin, onOpenLegacyAdmin, onLockAdm
   const site = useSite();
   const tab = route.query.tab || "overview";
   const [data, setData] = useState(null);
+  const [pendingBoosts, setPendingBoosts] = useState(0);
   const [err, setErr] = useState("");
-  /* Admin (PIN session) or a signed-in teacher / root admin account */
+  /* Admin (PIN session) or a signed-in teacher / Manager / root admin account */
   const isStaffAccount = Boolean(site.viewer.isAdmin || site.viewer.isTeacher);
   const hasToken = Boolean(getAdminToken()) || isStaffAccount;
   usePageMeta(L("Quản trị", "Admin"));
@@ -833,6 +838,7 @@ export default function Admin({ route, onOpenAdmin, onOpenLegacyAdmin, onLockAdm
   const loadOverview = useCallback(() => {
     if (!getAdminToken() && !isStaffAccount) return;
     v2("/admin/overview").then((r) => { setData(r); setErr(""); }).catch((e) => setErr(e.message));
+    apiRequest("/api/adminx/boost/count").then((r) => setPendingBoosts(Number(r?.pending) || 0)).catch(() => {});
   }, [isStaffAccount]);
   useEffect(() => {
     site.reload();
@@ -850,6 +856,8 @@ export default function Admin({ route, onOpenAdmin, onOpenLegacyAdmin, onLockAdm
 
   const panels = {
     overview: <Overview data={data} reload={loadOverview} />,
+    boost: <AdminBoost />,
+    toolkit: <AdminToolkit />,
     memories: <MemoriesAdmin />,
     albums: <AlbumsAdmin />,
     events: <EventsAdmin />,
@@ -867,7 +875,7 @@ export default function Admin({ route, onOpenAdmin, onOpenLegacyAdmin, onLockAdm
     <div className="ui-container pg-pad ad">
       <header className="ad-top">
         <div>
-          <p className="ui-kicker">Admin</p>
+          <p className="ui-kicker">Admin · 6A7 Command Center</p>
           <h1 className="ui-h2">{L("Bảng điều khiển quản trị", "Admin dashboard")}</h1>
         </div>
         {getAdminToken() && <Button variant="ghost" icon="lock" onClick={onLockAdmin}>{L("Khóa phiên", "Lock session")}</Button>}
@@ -878,6 +886,7 @@ export default function Admin({ route, onOpenAdmin, onOpenLegacyAdmin, onLockAdm
           {TABS.map(([k, icon, vi, en]) => (
             <button key={k} type="button" className={tab === k ? "is-active" : ""} aria-current={tab === k ? "page" : undefined} onClick={() => setQuery({ tab: k === "overview" ? "" : k }, { replace: false })}>
               <Icon name={icon} size={16} /> <span>{L(vi, en)}</span>
+              {k === "boost" && pendingBoosts > 0 && <b className="ad-nav-badge">{pendingBoosts}</b>}
             </button>
           ))}
         </nav>

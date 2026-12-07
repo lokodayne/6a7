@@ -880,19 +880,23 @@ export default function ChatPage({
   const friends = friendsData?.friends || [];
   /* chuỗi 🔥 with each friend (the server only counts chats between friends) */
   const [streaks, setStreaks] = useState({});
+  const loadStreaks = useCallback(() => {
+    if (!user || document.hidden) return;
+    apiRequest("/api/streaks").then((r) => setStreaks(Object.fromEntries((r.items || []).map((x) => [x.friendId, x])))).catch(() => {});
+  }, [user]);
   useEffect(() => {
     if (!user) return undefined;
-    const load = () => !document.hidden && apiRequest("/api/streaks").then((r) => setStreaks(Object.fromEntries((r.items || []).map((x) => [x.friendId, x])))).catch(() => {});
-    load();
-    const id = window.setInterval(load, 30000);
+    loadStreaks();
+    const id = window.setInterval(loadStreaks, 30000);
     return () => window.clearInterval(id);
-  }, [user?.id, activeChannel]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [user?.id, activeChannel, loadStreaks]); // eslint-disable-line react-hooks/exhaustive-deps
   const incoming = friendsData?.incoming || [];
   const outgoing = friendsData?.outgoing || [];
   const textChannels = channels.filter((c) => c.type === "text");
   const voiceChannels = channels.filter((c) => c.type !== "text");
   const activeGroup = activeChannel.startsWith("grp:") ? groups.find((g) => g.channelId === activeChannel) : null;
   const activeDm = activeChannel.startsWith("dm:") ? friends.find((f) => f.dmChannel === activeChannel) : null;
+  const activeDmStreak = activeDm ? streaks[activeDm.user.id] || null : null;
   const activeServerCh = textChannels.find((c) => c.id === activeChannel);
 
   let heading = activeServerCh ? activeServerCh.name : "sảnh-chung";
@@ -955,13 +959,14 @@ export default function ChatPage({
         /* delivered: show it as sent right away; the list refresh replaces it */
         setPending((p) => p.map((x) => (x.id === tempId ? { ...x, ...res.message, id: tempId, pending: false, serverId: res.message.id } : x)));
         if (res.message.censored) toast("Tin nhắn có từ ngữ không phù hợp nên đã bị che ****");
+        if (ch.startsWith("dm:")) loadStreaks();
         onRefresh();
       } catch (err) {
         setPending((p) => p.filter((x) => x.id !== tempId));
         toast(err.message);
       }
     },
-    [user, onRefresh, toast]
+    [user, onRefresh, toast, loadStreaks]
   );
   /* drop optimistic copies once the server list contains them */
   useEffect(() => {
@@ -1330,7 +1335,24 @@ export default function ChatPage({
           <button type="button" className="cx-icon-btn cx-only-mobile" onClick={() => setDrawer(true)} aria-label="Mở menu"><Icon name="menu" size={18} /></button>
           <span className="cx-top-ico">{icon}</span>
           <div className="cx-top-title">
-            <strong>{heading}</strong>
+            <div className="cx-top-headrow">
+              <strong>{heading}</strong>
+              {activeDmStreak?.visible && (
+                <span className={`cx-streak-pill${activeDmStreak.atRisk ? " is-risk" : ""}`} title={activeDmStreak.atRisk ? "Hôm nay là ngày cuối! Cả hai cùng nhắn để giữ chuỗi 🔥" : `Chuỗi bạn bè ${activeDmStreak.count} ngày (kỷ lục ${activeDmStreak.best})`}>
+                  🔥 Chuỗi {activeDmStreak.count} ngày{activeDmStreak.atRisk ? " ⚠️" : activeDmStreak.doneToday ? " ✓" : ""}
+                </span>
+              )}
+              {activeDmStreak && !activeDmStreak.visible && activeDmStreak.count > 0 && (
+                <span className="cx-streak-pill is-warm" title="Chat qua lại đủ 3 ngày liên tiếp để mở chuỗi lửa TikTok 🔥!">
+                  ✨ Chuỗi {activeDmStreak.count}/3 ngày
+                </span>
+              )}
+              {activeDmStreak?.lost && (
+                <span className="cx-streak-pill is-lost" title="Quá 2 ngày không trả lời qua lại nên chuỗi đã mất">
+                  💔 Đã mất chuỗi
+                </span>
+              )}
+            </div>
             {subtitle && <small>{subtitle}</small>}
           </div>
           <span className="cx-grow" />

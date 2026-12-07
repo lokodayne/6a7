@@ -112,7 +112,7 @@ export default function AdminNotices() {
         <section className="ui-card ctl-card">
           <h3>⏳ Tài khoản không truy cập {idle.days} ngày</h3>
           <p className="ui-muted ctl-note">
-            Tài khoản không vào web {idle.days} ngày sẽ tự bị xóa (email được báo trước ở ngày {idle.warnAtDays}). Quy tắc bắt đầu tính từ {fmt(idle.policyStart)}, nên sớm nhất {fmt(idle.firstPossibleDeletion)} mới có tài khoản bị xóa. {idle.protectedCount} tài khoản admin / giáo viên / dev / staff không bao giờ bị xóa.
+            Tài khoản không vào web {idle.days} ngày sẽ tự bị xóa (email được báo trước ở ngày {idle.warnAtDays}). Quy tắc bắt đầu tính từ {fmt(idle.policyStart)}, nên sớm nhất {fmt(idle.firstPossibleDeletion)} mới có tài khoản bị xóa. {idle.protectedCount} tài khoản Admin / Giáo viên / Dev / Manager không bao giờ bị xóa.
           </p>
           {idle.soon.length === 0 ? <p className="ui-muted">Chưa có tài khoản nào sắp bị xóa.</p> : (
             <ul className="an-list is-plain">

@@ -12,6 +12,7 @@ import { useLook } from "../app/looks";
 import { LookAvatar, LookName } from "../ui/cosmetics";
 import { nativeApp } from "../components/PwaGate";
 import { brandName, logoSrc } from "../lib/appLogo";
+import { DynamicStatusIsland } from "../ui/IslandBenchKit";
 
 /* Uses the member's own photo + decoration when they set one in the dashboard */
 function UserAvatar({ user, mediaId, size, ring }) {
@@ -238,6 +239,7 @@ export function Header({ user, onOpenAuth, onOpenProfile, onLogout, onOpenSearch
         </div>
         <div className="sh-progress" aria-hidden="true" />
       </header>
+      <DynamicStatusIsland user={user} onOpenAuth={onOpenAuth} />
 
       <div className={`sh-sheet${mobileOpen ? " is-open" : ""}`} aria-hidden={!mobileOpen}>
         <div className="sh-sheet-inner">
@@ -295,6 +297,11 @@ export function Footer({ onOpenAdmin }) {
             <Icon name="github" size={18} />
             <span>{L("Bấm vào để xem mã nguồn mở", "Click to view the open source code")}</span>
           </a>
+          <div>
+            <button type="button" className="sh-footer-boost" onClick={() => window.dispatchEvent(new Event("6a7-open-boost"))}>
+              ⚡ {L("Boost Server 6A7 (5k / 100 Coin)", "Boost 6A7 Server (5k / 100 Coin)")}
+            </button>
+          </div>
         </div>
         <div>
           <p className="sh-footer-h">{L("Khám phá", "Explore")}</p>

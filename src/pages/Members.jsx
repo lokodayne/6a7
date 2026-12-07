@@ -1,15 +1,16 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Icon from "../components/Icons";
 import { useI18n } from "../context/I18nContext";
 import { useToast } from "../context/ToastContext";
 import { useSite } from "../app/SiteDataContext";
-import { setQuery } from "../app/router";
+import { navigate, setQuery } from "../app/router";
 import { usePageMeta } from "../app/meta";
 import { usePrefs } from "../app/PrefsContext";
 import { Avatar, Breadcrumbs, Button, Chip, EmptyState, Field, Modal, PageHero, SectionHead, Segmented, TiltCard } from "../ui/primitives";
 import { MasonryGrid } from "../ui/memory";
 import { useLightbox } from "../ui/Lightbox";
 import { useDragRotate } from "../ui/motion";
+import { apiRequest } from "../lib/api";
 import { prepareImage, uploadDataUrl, v2 } from "../lib/media";
 import { StudentCard, nextBirthday } from "./shared";
 import { matches } from "../shell/CommandPalette";
@@ -310,7 +311,131 @@ function EditOwnProfile({ open, onClose, student }) {
   );
 }
 
-function Profile({ id, user, onOpenProject }) {
+const foldName = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").trim().toLowerCase();
+
+function StudentFriendAction({ student, user, onOpenAuth }) {
+  const { L } = useI18n();
+  const { showToast } = useToast();
+  const site = useSite();
+  const linkedAccount = useMemo(() => {
+    const members = site.members || [];
+    if (student.username) {
+      const byU = members.find((m) => String(m.username || "").toLowerCase() === String(student.username).toLowerCase());
+      if (byU) return byU;
+    }
+    const targetName = foldName(student.name);
+    if (!targetName) return null;
+    return members.find((m) => foldName(m.displayName) === targetName || foldName(m.username) === targetName) || null;
+  }, [site.members, student.username, student.name]);
+
+  const targetUsername = linkedAccount?.username || student.username || "";
+  const targetId = linkedAccount?.id || "";
+  const [rel, setRel] = useState(null);
+  const [streak, setStreak] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  const refresh = useCallback(async () => {
+    if (!user || (!targetId && !targetUsername)) return;
+    try {
+      const [r, sr] = await Promise.all([
+        apiRequest("/api/friends"),
+        apiRequest("/api/streaks").catch(() => ({ items: [] }))
+      ]);
+      const f = r.friends || {};
+      const match = (x) =>
+        x.user &&
+        ((targetId && x.user.id === targetId) ||
+          (targetUsername && String(x.user.username || "").toLowerCase() === String(targetUsername).toLowerCase()));
+      const fr = (f.friends || []).find(match);
+      const inc = (f.incoming || []).find(match);
+      const out = (f.outgoing || []).find(match);
+      if (fr) {
+        setRel({ state: "friend", dmChannel: fr.dmChannel });
+        setStreak((sr.items || []).find((x) => x.friendId === fr.user.id) || null);
+      } else if (inc) {
+        setRel({ state: "incoming", requestId: inc.requestId });
+      } else if (out) {
+        setRel({ state: "outgoing" });
+      } else {
+        setRel({ state: "none" });
+      }
+    } catch {
+      setRel(null);
+    }
+  }, [user, targetId, targetUsername]);
+
+  useEffect(() => {
+    setRel(null);
+    setStreak(null);
+    if (user && (targetId || targetUsername) && user.id !== targetId) refresh();
+  }, [user, targetId, targetUsername, refresh]);
+
+  if (!targetUsername) return null;
+  if (user && (user.id === targetId || String(user.username || "").toLowerCase() === String(targetUsername).toLowerCase())) return null;
+
+  if (!user) {
+    return (
+      <Button
+        variant="primary"
+        icon="users"
+        onClick={() => {
+          onOpenAuth?.("login");
+          showToast(L("Đăng nhập để kết bạn nhé!", "Sign in to add friends!"));
+        }}
+      >
+        ➕ {L("Kết bạn", "Add friend")}
+      </Button>
+    );
+  }
+
+  const run = async (fn, ok) => {
+    setBusy(true);
+    try {
+      await fn();
+      showToast(ok, { type: "success" });
+      await refresh();
+    } catch (e) {
+      showToast(e.message, { type: "error" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (rel?.state === "friend") {
+    return (
+      <>
+        <Button variant="primary" icon="chat" onClick={() => navigate(`/chat?channel=${encodeURIComponent(rel.dmChannel)}`)}>
+          🤝 {L("Bạn bè · Nhắn tin", "Friends · Message")}{streak?.visible ? ` 🔥${streak.count}` : ""}
+        </Button>
+      </>
+    );
+  }
+  if (rel?.state === "outgoing") {
+    return <Button variant="soft" disabled>⏳ {L("Đã gửi lời mời", "Request sent")}</Button>;
+  }
+  if (rel?.state === "incoming") {
+    return (
+      <Button
+        variant="primary"
+        loading={busy}
+        onClick={() => run(() => apiRequest("/api/friends/respond", { method: "POST", body: { requestId: rel.requestId, action: "accept" } }), L("Đã kết bạn!", "Friend added!"))}
+      >
+        ✅ {L("Chấp nhận kết bạn", "Accept request")}
+      </Button>
+    );
+  }
+  return (
+    <Button
+      variant="primary"
+      loading={busy}
+      onClick={() => run(() => apiRequest("/api/friends/request", { method: "POST", body: { username: targetUsername } }), L("Đã gửi lời mời kết bạn!", "Friend request sent!"))}
+    >
+      ➕ {L("Kết bạn", "Add friend")}
+    </Button>
+  );
+}
+
+function Profile({ id, user, onOpenProject, onOpenAuth }) {
   const { L, lang } = useI18n();
   const site = useSite();
   const lb = useLightbox();
@@ -354,6 +479,7 @@ function Profile({ id, user, onOpenProject }) {
             )}
             <div className="ui-row" style={{ marginTop: 18 }}>
               {isMe && <Button icon="user" onClick={() => setEditing(true)}>{L("Sửa hồ sơ của tôi", "Edit my profile")}</Button>}
+              {!isMe && <StudentFriendAction student={s} user={user} onOpenAuth={onOpenAuth} />}
               {photos.length > 0 && <Button variant="soft" icon="play" onClick={() => lb.open(photos, 0, { autoplay: true })}>{L("Trình chiếu kỷ niệm", "Play slideshow")}</Button>}
               <Button variant="secondary" icon="chat" href={`/guestbook?to=${s.id}`}>{L("Gửi lời chúc", "Send a greeting")}</Button>
             </div>
@@ -440,7 +566,7 @@ function Profile({ id, user, onOpenProject }) {
   );
 }
 
-export default function Members({ route, user, onOpenProject }) {
-  if (route.param) return <Profile id={route.param} user={user} onOpenProject={onOpenProject} />;
+export default function Members({ route, user, onOpenProject, onOpenAuth }) {
+  if (route.param) return <Profile id={route.param} user={user} onOpenProject={onOpenProject} onOpenAuth={onOpenAuth} />;
   return <Directory route={route} />;
 }

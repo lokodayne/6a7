@@ -212,13 +212,16 @@ function SiteLayout({ route, user, onOpenAuth, onOpenProfile, onLogout, onOpenAd
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  /* analytics + activity per route */
+  /* analytics + activity per route + daily coin explore mission ping */
   useEffect(() => {
     activity.visitPage(route.section);
+    if (user && (route.section === "memories" || route.section === "guestbook")) {
+      apiRequest("/api/coins/ping", { method: "POST", body: { kind: "mem" } }).catch(() => {});
+    }
     if (navigator.doNotTrack !== "1") {
       apiRequest("/api/v2/track", { method: "POST", body: { path: `/${route.parts[0] || ""}` } }).catch(() => {});
     }
-  }, [route.key, route.section, route.parts]);
+  }, [route.key, route.section, route.parts, user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const Page = PAGES[route.section] || PAGES.notfound;
 
@@ -267,7 +270,21 @@ export default function App() {
   const { showToast } = useToast();
   const route = useRoute();
 
-  const [dashTab, setDashTab] = useState(() => { try { return new URLSearchParams(window.location.search).get("tab") || "overview"; } catch { return "overview"; } });
+  const [dashTab, setDashTab] = useState(() => {
+    try {
+      const t = new URLSearchParams(window.location.search).get("tab") || "overview";
+      return t === "games" ? "overview" : t;
+    } catch {
+      return "overview";
+    }
+  });
+  useEffect(() => {
+    if (route.section === "dashboard") {
+      const qTab = route.query?.tab;
+      if (qTab && qTab !== "games") setDashTab(qTab);
+      else if (qTab === "games") setDashTab("overview");
+    }
+  }, [route.section, route.query?.tab]);
   const [user, setUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
   const [channels, setChannels] = useState([]);
@@ -699,6 +716,8 @@ export default function App() {
             }}
             onSwitchAccount={() => setAuthModal({ open: true, mode: "login" })}
             onLogout={handleLogout}
+            onOpenAuth={openAuth}
+            onNavigate={navigate}
           />
           <ProjectViewerModal projectId={viewerProjectId} currentUser={user} onClose={() => setViewerProjectId("")} onChanged={() => fetchBootstrap(activeChannel)} />
           <AdminGateModal open={adminGateOpen} currentUser={user} onClose={() => setAdminGateOpen(false)} onUnlocked={handleAdminUnlocked} />

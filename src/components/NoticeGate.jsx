@@ -51,7 +51,7 @@ export default function NoticeGate({ user }) {
     const tick = () => {
       if (document.hidden) return;
       apiRequest("/api/adminx/boost/count").then((r) => {
-        if (lastPending.current !== null && r.pending > lastPending.current) showToast(`💰 Có ${r.pending - lastPending.current} yêu cầu boost mới cần duyệt (Admin → Điều hành).`, { type: "info", duration: 9000 });
+        if (lastPending.current !== null && r.pending > lastPending.current) showToast(`💰 Có ${r.pending - lastPending.current} yêu cầu boost mới cần duyệt (Admin → Boost & Thanh toán).`, { type: "info", duration: 9000 });
         lastPending.current = r.pending;
       }).catch(() => {});
     };

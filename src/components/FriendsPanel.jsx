@@ -10,6 +10,7 @@ import "../styles/island.css";
 function StreakBadge({ s }) {
   if (!s) return null;
   if (s.visible) return <span className={`fp-streak${s.atRisk ? " is-risk" : ""}`} title={s.atRisk ? "Hôm nay là ngày cuối để giữ chuỗi! Cả hai cùng nhắn nhé." : `Chuỗi ${s.count} ngày${s.doneToday ? " (hôm nay đã đủ)" : ""}`}>🔥{s.count}{s.atRisk ? "⚠️" : ""}</span>;
+  if (s.warming || (s.count > 0 && s.count < 3)) return <span className="fp-streak is-warm" title={`Đang tạo chuỗi ${s.count}/3 ngày — nhắn đủ 3 ngày để mở chuỗi lửa 🔥!`}>✨{s.count}/3</span>;
   if (s.lost) return <span className="fp-streak is-lost" title="Chuỗi đã mất vì quá 2 ngày không trả lời">💔</span>;
   return null;
 }

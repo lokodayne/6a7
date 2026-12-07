@@ -5,34 +5,35 @@
    ========================================================================== */
 
 :root {
-  --font-ui: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-ui: "Be Vietnam Pro", "Satoshi", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Clash Display", "Unbounded", "Be Vietnam Pro", system-ui, sans-serif;
   --font-serif: "Lora", Georgia, serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
-  --bg: #e4eefb;
-  --bg-2: #d3e4f8;
-  --surface: #ffffff;
-  --surface-2: #f4f8ff;
-  --glass: rgba(255, 255, 255, 0.78);
-  --glass-strong: rgba(255, 255, 255, 0.93);
-  --ink: #07162c;
-  --ink-2: #243b58;
-  --ink-3: #4b6382;
-  --line: rgba(14, 42, 88, 0.1);
-  --line-2: rgba(14, 42, 88, 0.18);
-  --pastel: #dcebff;
-  --lav: #e7e3ff;
-  --lav-ink: #6d5fd8;
+  --bg: #cbe0fa;
+  --bg-2: #b5d1f6;
+  --surface: #f7fbff;
+  --surface-2: #e6f0fd;
+  --glass: rgba(247, 251, 255, 0.84);
+  --glass-strong: rgba(247, 251, 255, 0.95);
+  --ink: #061428;
+  --ink-2: #1c3352;
+  --ink-3: #415b7d;
+  --line: rgba(12, 42, 92, 0.14);
+  --line-2: rgba(12, 42, 92, 0.24);
+  --pastel: #bdd8fb;
+  --lav: #dfd9ff;
+  --lav-ink: #5a4bc8;
   --danger: #e0475b;
-  --ok: #1aa37a;
-  --warn: #e39a26;
-  --particle: 98, 160, 240;
+  --ok: #15946e;
+  --warn: #d98b18;
+  --particle: 58, 126, 224;
 
-  --accent: #2f9bf0;
-  --accent-2: #8b7cf6;
-  --accent-ink: #0f6fc0;
-  --accent-soft: rgba(47, 155, 240, 0.12);
-  --accent-glow: rgba(47, 155, 240, 0.35);
+  --accent: #186fe0;
+  --accent-2: #6f62eb;
+  --accent-ink: #0b4a9e;
+  --accent-soft: rgba(24, 111, 224, 0.14);
+  --accent-glow: rgba(24, 111, 224, 0.38);
   --on-accent: #ffffff;
 
   --r-xs: 10px;

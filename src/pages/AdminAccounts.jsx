@@ -17,7 +17,7 @@ const ROLE_META = {
   mod: { vi: "QTV chat", icon: "🛡️", cls: "is-mod" },
   student: { vi: "Học sinh", icon: "📘", cls: "is-student" }
 };
-const LEVEL = { student: 0, mod: 1, staff: 2, teacher: 3, dev: 3, admin: 8, root: 9 };
+const LEVEL = { student: 0, mod: 1, staff: 2, manager: 2, teacher: 3, dev: 3, admin: 8, root: 9 };
 const ROLE_ORDER = ["student", "mod", "manager", "teacher", "dev", "admin"];
 const SORTS = [
   ["name", "Tên A→Z"],
@@ -267,6 +267,8 @@ export default function AdminAccounts({ onOpenLegacyAdmin }) {
   const mute = (u, minutes) =>
     run(u.id, () => apiRequest("/api/chat/mute", { method: "POST", body: { userId: u.id, minutes } }), minutes ? `Đã cấm chat @${u.username}.` : `Đã bỏ cấm chat @${u.username}.`);
   const stars = (u, delta) => run(u.id, () => v2("/admin/user-role", { method: "PATCH", body: { userId: u.id, starDelta: delta } }), `${delta > 0 ? "+" : ""}${delta} ⭐ cho @${u.username}`);
+  const grantCoins = (u, delta) => run(u.id, () => apiRequest("/api/adminx/coins/grant", { method: "POST", body: { userId: u.id, delta, reason: "Admin tặng" } }), `${delta > 0 ? "+" : ""}${delta} 🪙 coin cho @${u.username}`);
+  const grantBoost = (u, boosts) => run(u.id, () => apiRequest("/api/adminx/boost/grant", { method: "POST", body: { userId: u.id, boosts, note: "Admin tặng từ tài khoản" } }), `+${boosts} ⚡ boost cho @${u.username}`);
   const unlock = (u) => run(u.id, () => apiRequest("/api/adminx/ban", { method: "POST", body: { userId: u.id, off: true } }), `Đã mở khóa @${u.username}.`);
   const purgeUser = async (u, minutes) => {
     if (!(await confirm({ title: `Xóa tin nhắn của @${u.username}?`, text: `Xóa ${minutes ? (minutes >= 1440 ? "các tin trong 24 giờ qua" : "các tin trong 1 giờ qua") : "toàn bộ tin gần đây"} ở kênh chung và nhóm. Không thể hoàn tác.`, danger: true, confirmLabel: "Xóa tin nhắn" }))) return;
@@ -419,7 +421,7 @@ export default function AdminAccounts({ onOpenLegacyAdmin }) {
                   <div className="acx-main">
                     <strong>{u.displayName}</strong>
                     <small>
-                      @{u.username} · ⭐ {u.stars || 0} · 💬 {u.messages || 0}
+                      @{u.username} · ⭐ {u.stars || 0} · 🪙 {u.coins || 0} · ⚡ {u.boosts || 0} · 💬 {u.messages || 0}
                       {u.lastSeen ? ` · ${isOnline(u) ? "đang online" : `hoạt động ${timeAgo(new Date(u.lastSeen).toISOString(), lang)}`}` : ""}
                     </small>
                     <div className="acx-flags">
@@ -463,6 +465,12 @@ export default function AdminAccounts({ onOpenLegacyAdmin }) {
                           <button type="button" role="menuitem" onClick={() => stars(u, 1)}>+1</button>
                           <button type="button" role="menuitem" onClick={() => stars(u, 5)}>+5</button>
                           <button type="button" role="menuitem" onClick={() => stars(u, -1)}>−1</button>
+                        </div>
+                        <p>🪙 Coin &amp; ⚡ Boost</p>
+                        <div className="acx-menu-row">
+                          <button type="button" role="menuitem" onClick={() => grantCoins(u, 50)}>+50 🪙</button>
+                          <button type="button" role="menuitem" onClick={() => grantCoins(u, 100)}>+100 🪙</button>
+                          <button type="button" role="menuitem" onClick={() => grantBoost(u, 1)}>+1 ⚡</button>
                         </div>
                         {can && (
                           <>

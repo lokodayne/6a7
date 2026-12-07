@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { announceNewAccount } from "./NoticeGate";
 import { useI18n } from "../context/I18nContext";
 import { useToast } from "../context/ToastContext";
@@ -250,30 +250,95 @@ export function AuthModal({ open, initialMode, onClose, onAuthSuccess }) {
    3. Discord-Style Member Profile Card Popover
    ======================================================================== */
 /* "Kết bạn" on somebody else's profile: shows the right button for the current state */
-function FriendAction({ target, currentUser }) {
+function FriendAction({ target, currentUser, onOpenAuth, onNavigate, onClose }) {
   const { showToast } = useToast();
-  const [rel, setRel] = useState(null); /* { state: friend|outgoing|incoming|none, requestId } */
+  const [rel, setRel] = useState(null); /* { state: friend|outgoing|incoming|none, requestId, dmChannel } */
+  const [streak, setStreak] = useState(null);
   const [busy, setBusy] = useState(false);
   const refresh = useCallback(async () => {
     try {
-      const r = await apiRequest("/api/friends");
+      const [r, sr] = await Promise.all([
+        apiRequest("/api/friends"),
+        apiRequest("/api/streaks").catch(() => ({ items: [] }))
+      ]);
       const f = r.friends || {};
       const hit = (list) => (list || []).find((x) => x.user && x.user.id === target.id);
-      if (hit(f.friends)) setRel({ state: "friend" });
-      else if (hit(f.incoming)) setRel({ state: "incoming", requestId: hit(f.incoming).requestId });
-      else if (hit(f.outgoing)) setRel({ state: "outgoing" });
-      else setRel({ state: "none" });
+      const fr = hit(f.friends);
+      if (fr) {
+        setRel({ state: "friend", dmChannel: fr.dmChannel });
+        const st = (sr.items || []).find((x) => x.friendId === target.id) || null;
+        setStreak(st);
+      } else if (hit(f.incoming)) {
+        setRel({ state: "incoming", requestId: hit(f.incoming).requestId });
+        setStreak(null);
+      } else if (hit(f.outgoing)) {
+        setRel({ state: "outgoing" });
+        setStreak(null);
+      } else {
+        setRel({ state: "none" });
+        setStreak(null);
+      }
     } catch {
       setRel(null);
     }
   }, [target.id]);
-  useEffect(() => { setRel(null); if (currentUser && currentUser.id !== target.id) refresh(); }, [target.id, currentUser?.id, refresh]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!currentUser || currentUser.id === target.id || !rel) return null;
+  useEffect(() => {
+    setRel(null);
+    setStreak(null);
+    if (currentUser && currentUser.id !== target.id) refresh();
+  }, [target.id, currentUser?.id, refresh]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!target) return null;
+  if (!currentUser) {
+    return (
+      <div className="dc-friend-act">
+        <button
+          type="button"
+          className="ai-btn is-sm"
+          onClick={() => {
+            onClose?.();
+            onOpenAuth?.("login");
+            showToast("Đăng nhập để kết bạn nhé!");
+          }}
+        >
+          ➕ Kết bạn
+        </button>
+      </div>
+    );
+  }
+  if (currentUser.id === target.id || !rel) return null;
   const run = async (fn, ok) => {
     setBusy(true);
     try { await fn(); showToast(ok, { type: "success" }); await refresh(); } catch (e) { showToast(e.message, { type: "error" }); } finally { setBusy(false); }
   };
-  if (rel.state === "friend") return <div className="dc-friend-act"><span className="dc-friend-tag">🤝 Đã là bạn bè</span></div>;
+  if (rel.state === "friend") {
+    return (
+      <div className="dc-friend-act">
+        <span className="dc-friend-tag">🤝 Đã là bạn bè</span>
+        {streak?.visible && (
+          <span className={`dc-friend-tag is-streak${streak.atRisk ? " is-risk" : ""}`} title={streak.atRisk ? "Hôm nay là hạn cuối để giữ chuỗi!" : `Chuỗi ${streak.count} ngày`}>
+            🔥 {streak.count} ngày{streak.atRisk ? " ⚠️" : ""}
+          </span>
+        )}
+        {!streak?.visible && streak?.count > 0 && (
+          <span className="dc-friend-tag" title="Nhắn đủ 3 ngày liên tiếp để mở chuỗi lửa 🔥">
+            ✨ Chuỗi {streak.count}/3
+          </span>
+        )}
+        {rel.dmChannel && onNavigate && (
+          <button
+            type="button"
+            className="ai-btn is-sm"
+            onClick={() => {
+              onClose?.();
+              onNavigate(`/chat?channel=${encodeURIComponent(rel.dmChannel)}`);
+            }}
+          >
+            💬 Nhắn tin
+          </button>
+        )}
+      </div>
+    );
+  }
   if (rel.state === "outgoing") return <div className="dc-friend-act"><span className="dc-friend-tag">⏳ Đã gửi lời mời, chờ họ chấp nhận</span></div>;
   if (rel.state === "incoming")
     return (
@@ -295,7 +360,9 @@ export function DiscordProfileModal({
   onClose,
   onUserUpdated,
   onSwitchAccount,
-  onLogout
+  onLogout,
+  onOpenAuth,
+  onNavigate
 }) {
   const { t } = useI18n();
   const { showToast } = useToast();
@@ -387,7 +454,7 @@ export function DiscordProfileModal({
               </span>
             </div>
             {target.bio && <p className="dc-prof-bio">{target.bio}</p>}
-            <FriendAction target={target} currentUser={currentUser} />
+            <FriendAction target={target} currentUser={currentUser} onOpenAuth={onOpenAuth} onNavigate={onNavigate} onClose={onClose} />
 
             {isSelf && (
               <div className="dc-prof-menu">

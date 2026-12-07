@@ -138,3 +138,26 @@ test("streak ignores people who are not friends", async () => {
   const ch = ["dm", ann.id, carl.id].sort().join(":");
   assert.equal(await streak.onMessage(repo, ch, ann.id), null);
 });
+
+test("default ZaloPay QR, giftcodes, and streak restore work end-to-end", async () => {
+  /* reset pay config to verify official defaults */
+  await repo.docPut("boostcfg", "pay", { payee: "", account: "", note: "", qr: "" });
+  const info = await call(boost.handlePublic, "GET", "/api/boost/info", null, ann);
+  assert.equal(info.json.pay.qr, "/assets/donate-qr.png");
+  assert.equal(info.json.pay.payee, "CAO ANH DUY");
+  assert.equal(info.json.pay.account, "99ZP26321M81554467");
+
+  /* giftcode awards coins + boost once per user */
+  await repo.docPut("giftcodes", "6A7TEST", { code: "6A7TEST", coins: 40, boosts: 1, maxUses: 5, usedBy: [] });
+  let r = await call(boost.handlePublic, "POST", "/api/coins/giftcode", { code: "6a7test" }, ann);
+  assert.equal(r.status, 200);
+  assert.equal(r.json.coins, 40);
+  assert.equal(r.json.boosts, 1);
+  r = await call(boost.handlePublic, "POST", "/api/coins/giftcode", { code: "6A7TEST" }, ann);
+  assert.equal(r.status, 400, "cannot claim same giftcode twice");
+
+  /* admin streak restore */
+  const restored = await streak.setStreak(repo, ann.id, bob.id, 7);
+  assert.equal(restored.count, 7);
+  assert.equal(restored.visible, true);
+});

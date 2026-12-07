@@ -12,6 +12,7 @@ import { useCountUp, useHorizontalScroll, useNow } from "../ui/motion";
 import { useLightbox } from "../ui/Lightbox";
 import { FavButton, memTitle } from "../ui/memory";
 import ClassTimetable from "../ui/Timetable";
+import { IslandRibbon } from "../ui/IslandBenchKit";
 import { MemoryRoom, TimeCapsule } from "./Yearbook";
 import { StudentCard, dailyPick, nextBirthday } from "./shared";
 
@@ -446,6 +447,9 @@ export default function Home({ user, onOpenAuth }) {
       <section className="pg-section is-tight" id="donate-support">
         <div className="ui-container">
           <div className="hm-donate ui-card is-neu" data-reveal="scale" data-perspective="">
+            <div style={{ textAlign: "center", marginBottom: 4 }}>
+              <IslandRibbon tone="gold">⚡ Ủng hộ &amp; Server Boost 6A7</IslandRibbon>
+            </div>
             <h2 className="ui-h2">{L("AI YÊU THÍCH DỰ ÁN NÀY THÌ ỦNG HỘ", "LOVE THIS PROJECT? SUPPORT IT")}</h2>
             <div className="hm-donate-arrow" aria-hidden="true">
               <Icon name="arrowDown" size={22} />
@@ -476,6 +480,20 @@ export default function Home({ user, onOpenAuth }) {
                   </div>
                 ))}
               </div>
+            </div>
+            <div className="hm-donate-boost-cta">
+              <div>
+                <strong>⚡ {L("Boost Server 6A7 — 1 Boost = 5.000đ hoặc 100 Coin miễn phí!", "Boost Server 6A7 — 1 Boost = 5,000 VND or 100 free Coins!")}</strong>
+                <small>{L("Thanh toán qua mã QR ZaloPay ở trên hoặc đưa tiền mặt trực tiếp cho Admin để mở khóa thêm tính năng toàn web.", "Pay via the ZaloPay QR above or hand cash directly to Admin to unlock site-wide perks.")}</small>
+              </div>
+              <Button
+                variant="primary"
+                size="sm"
+                icon="sparkles"
+                onClick={() => (user ? navigate("/dashboard?tab=boost") : window.dispatchEvent(new Event("6a7-open-boost")))}
+              >
+                {L("⚡ Boost & Kiếm Coin ngay", "⚡ Boost & Earn Coins")}
+              </Button>
             </div>
           </div>
         </div>

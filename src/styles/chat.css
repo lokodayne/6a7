@@ -462,7 +462,14 @@ button.cx-att-img { padding: 0; border: 0; cursor: zoom-in; }
 .fp-actions { display: flex; gap: 8px; margin-top: 6px; }
 .fp-actions .ai-btn { flex: 1; }
 
-/* streak badge next to a friend's name */
+/* streak badge next to a friend's name & in DM header */
 .fp-streak { margin-left: 6px; padding: 1px 7px; border-radius: 99px; font-size: .74rem; font-weight: 800; background: #fff1d6; color: #b45f06; box-shadow: inset 0 0 0 1.5px #f3c27a; white-space: nowrap; }
-.fp-streak.is-risk { background: #ffe3e0; color: #c0392b; box-shadow: inset 0 0 0 1.5px #f1a49b; }
+.fp-streak.is-warm { background: #e8f3ff; color: #1457b8; box-shadow: inset 0 0 0 1.5px #96c2fa; }
+.fp-streak.is-risk { background: #ffe3e0; color: #c0392b; box-shadow: inset 0 0 0 1.5px #f1a49b; animation: fp-pulse 1.5s ease-in-out infinite; }
 .fp-streak.is-lost { background: transparent; box-shadow: none; padding: 0; }
+.cx-top-headrow { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cx-streak-pill { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; font-size: 0.74rem; font-weight: 800; background: linear-gradient(135deg, #fff1d2, #ffd99a); color: #9a4500; box-shadow: 0 2px 0 rgba(180, 95, 6, 0.25), inset 0 0 0 1.5px #f3b85b; white-space: nowrap; flex: none; }
+.cx-streak-pill.is-warm { background: #e6f2ff; color: #1054b5; box-shadow: 0 2px 0 rgba(16, 84, 181, 0.2), inset 0 0 0 1.5px #89bbf8; }
+.cx-streak-pill.is-risk { background: #ffe2de; color: #c0281b; box-shadow: 0 2px 0 rgba(192, 40, 27, 0.25), inset 0 0 0 1.5px #ee9186; animation: fp-pulse 1.4s ease-in-out infinite; }
+.cx-streak-pill.is-lost { background: var(--cx-panel-2); color: var(--cx-ink-3); box-shadow: inset 0 0 0 1px var(--cx-line); }
+@keyframes fp-pulse { 50% { transform: scale(1.05); } }

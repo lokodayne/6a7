@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useToast } from "../context/ToastContext";
 import { apiRequest } from "../lib/api";
 import AdminNotices from "../components/AdminNotices";
-import AdminBoost from "../components/AdminBoost";
 import { Button, EmptyState, Skeleton, useConfirm } from "../ui/primitives";
 
 /* Trung tâm điều hành: live stats, running calls, announcements, channel lock / slow mode, raid clean-up.
@@ -110,7 +109,7 @@ export default function AdminControl() {
   const saveFlags = (key, body, ok) => run(key, () => apiRequest("/api/adminx/flags", { method: "POST", body }), ok);
   const toggleMaint = async () => {
     const on = !data.flags.maintenance.on;
-    if (on && !(await confirm({ title: "Bật chế độ bảo trì?", text: "Mọi người (trừ admin, giáo viên, dev, staff) sẽ chỉ thấy trang bảo trì cho tới khi bạn tắt.", danger: true, confirmLabel: "Bật bảo trì" }))) return;
+    if (on && !(await confirm({ title: "Bật chế độ bảo trì?", text: "Mọi người (trừ Admin, Giáo viên, Dev, Manager) sẽ chỉ thấy trang bảo trì cho tới khi bạn tắt.", danger: true, confirmLabel: "Bật bảo trì" }))) return;
     saveFlags("maint", { maintenance: { on, message: maint?.message || "" } }, on ? "🛠️ Đã bật bảo trì." : "✅ Web đã mở lại cho mọi người.");
   };
   const sendPush = async (e) => {
@@ -207,7 +206,6 @@ export default function AdminControl() {
           ) : <p className="ui-muted">Không có cuộc gọi nào.</p>}
         </section>
 
-        <AdminBoost />
         <AdminNotices />
 
         <section className="ui-card ctl-card">
@@ -225,7 +223,7 @@ export default function AdminControl() {
 
         <section className="ui-card ctl-card">
           <h3>🔐 Quy tắc kênh chat</h3>
-          <p className="ui-muted ctl-note">Khóa = chỉ đọc. Chế độ chậm = mỗi người phải chờ giữa 2 tin. Admin, giáo viên, dev, staff và QTV chat không bị giới hạn.</p>
+          <p className="ui-muted ctl-note">Khóa = chỉ đọc. Chế độ chậm = mỗi người phải chờ giữa 2 tin. Admin, Giáo viên, Dev, Manager và QTV chat không bị giới hạn.</p>
           {!data ? <Skeleton w="100%" h={90} r={12} /> : (
             <ul className="ctl-rules">
               {data.channels.map((c) => (
@@ -246,7 +244,7 @@ export default function AdminControl() {
         {strong && (
           <section className={`ui-card ctl-card${data?.flags?.maintenance.on ? " is-danger" : ""}`}>
             <h3>🛠️ Chế độ bảo trì</h3>
-            <p className="ui-muted ctl-note">Khi bật, học sinh chỉ thấy trang bảo trì. Admin, giáo viên, dev, staff vẫn dùng web bình thường.</p>
+            <p className="ui-muted ctl-note">Khi bật, học sinh chỉ thấy trang bảo trì. Admin, Giáo viên, Dev, Manager vẫn dùng web bình thường.</p>
             {!data || !maint ? <Skeleton w="100%" h={70} r={12} /> : (
               <div className="ctl-form">
                 <input className="ui-input" maxLength={300} value={maint.message} onChange={(e) => setMaint({ ...maint, message: e.target.value })} placeholder="Lời nhắn, VD: Đang nâng cấp, 20h mở lại nhé!" aria-label="Lời nhắn bảo trì" />

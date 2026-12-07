@@ -161,3 +161,13 @@ test("default ZaloPay QR, giftcodes, and streak restore work end-to-end", async 
   assert.equal(restored.count, 7);
   assert.equal(restored.visible, true);
 });
+
+test("Supabase timestamp column accepts epoch-millisecond createdAt (it used to answer 500)", () => {
+  const { timestampColumn } = require(path.join(ROOT, "lib/supabase.js"));
+  const now = "2026-01-01T00:00:00.000Z";
+  assert.equal(timestampColumn(1796652984631, now), new Date(1796652984631).toISOString());
+  assert.equal(timestampColumn("1796652984631", now), new Date(1796652984631).toISOString());
+  assert.equal(timestampColumn("2026-12-07T10:00:00.000Z", now), "2026-12-07T10:00:00.000Z");
+  assert.equal(timestampColumn(undefined, now), now);
+  assert.equal(timestampColumn("rubbish", now), now);
+});
